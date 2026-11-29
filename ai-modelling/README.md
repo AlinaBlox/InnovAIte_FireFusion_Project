@@ -109,7 +109,6 @@ Bushfire risk prediction model definitions and architecture code.
 |---|---|
 | `fire_risk_pipeline.py` | End-to-end pipeline that chains preprocessing, feature extraction, and model inference to produce a fire risk score from raw climate inputs. |
 | `risk_classifier.py` | Classifier model definition for categorical fire risk prediction (e.g. low / moderate / high / extreme). |
-| `tcn_classifier.py` | Temporal Convolutional Network (TCN) classifier architecture for sequence-based fire risk classification. Dimensions aligned to match LSTM input shape. |
 | `ts_convlstm_forecaster.py` | ConvLSTM model architecture for spatiotemporal forecasting of fire conditions across a grid. |
 | `ts_convlstm_forecaster_inference.py` | Inference wrapper for the ConvLSTM forecaster: loads a saved checkpoint and runs predictions on new input sequences. |
 | `LSTM forecaster/` | Subfolder containing the full LSTM forecasting model implementation. |
@@ -132,7 +131,6 @@ Training scripts for all model types.
 | Script / Folder | Purpose |
 |---|---|
 | `bushfire_training.py` | Training entrypoint for bushfire risk classifier models. Loads prepared climate features, runs the training loop, and saves model checkpoints. |
-| `tcn_train_classifier.py` | Training script for the TCN classifier. Handles TCN-specific configuration and dimension alignment with LSTM outputs. |
 | `train_deberta.py` | Fine-tuning script for the DeBERTa misinformation classifier. Loads labelled social media post data, fine-tunes the transformer, and saves the checkpoint and training metadata. |
 | `ts_convlstm_forecaster_train.py` | Training script for the ConvLSTM spatiotemporal forecaster. |
 | `LSTM/ts_forecaster_train.py` | Full training pipeline for the multivariate LSTM time-series forecaster. Loads ERA5 climate features, scales data, creates sliding-window sequences (60-step input → 2-step horizon), trains with early stopping, evaluates on the test set in original units (MAE, RMSE, MAPE per feature), and saves the trained model and scaler to `checkpoints/`. |
@@ -188,9 +186,6 @@ python src/training/LSTM/ts_forecaster_train.py
 
 # Misinformation DeBERTa classifier
 python src/training/train_deberta.py
-
-# TCN classifier
-python src/training/tcn_train_classifier.py
 ```
 
 ### 4. Run tests

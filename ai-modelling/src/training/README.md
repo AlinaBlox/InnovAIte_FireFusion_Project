@@ -3,9 +3,8 @@
 This folder contains the training pipelines used for the FireFusion AI modelling system.
 
 The module includes:
-- Bushfire classification training pipelines
+- Bushfire fire-occurrence prediction (ConvLSTM, per-cell fire probability)
 - Environmental forecasting model training
-- Spatiotemporal ConvLSTM forecasting
 - Transformer fine-tuning for misinformation detection
 - Time-series preprocessing and evaluation workflows
 - Model checkpoint and scaler generation
@@ -21,59 +20,10 @@ The training scripts are designed for:
 
 | File / Folder | Purpose |
 |---|---|
-| `tcn_classifier_train.py` | Training pipeline for TCN-based bushfire classification |
 | `deberta_train.py` | Fine-tuning pipeline for DeBERTa misinformation detection |
 | `ts_convlstm_forecaster_train.py` | ConvLSTM spatiotemporal forecasting training pipeline |
 
-# 1. TCN Bushfire Classification
-
-## File
-```text
-tcn_classifier_train.py
-```
-
-This training pipeline builds a Temporal Convolutional Network (TCN) classifier for bushfire prediction using:
-- ERA5-Land environmental data
-- satellite fire detections
-- spatiotemporal grid alignment
-
-The workflow:
-1. loads environmental datasets
-2. spatially joins fire detections to grid cells
-3. creates labelled training sequences
-4. performs time-based train/validation/test splitting
-5. trains a TCN classifier
-6. evaluates fire prediction performance
-7. saves trained checkpoints and scalers
-
-## Key Features
-
-### Time-Based Splitting
-The pipeline prevents temporal leakage using fixed chronological splits:
-- train
-- validation
-- test
-
-### Spatial Joining
-Fire detections are mapped onto:
-- ERA5 5 km grid cells
-- shared timestamps
-
-### Sequence Generation
-Sliding windows are generated dynamically for:
-- temporal classification
-- fire probability prediction
-
-### Evaluation Metrics
-- ROC-AUC
-- F1-score
-- Precision
-- Recall
-- Confusion matrix
-
----
-
-# 2. DeBERTa Misinformation Fine-Tuning
+# 1. DeBERTa Misinformation Fine-Tuning
 
 ## File
 ```text
@@ -117,7 +67,7 @@ The pipeline saves:
 
 ---
 
-# 3. ConvLSTM Spatiotemporal Forecasting
+# 2. ConvLSTM Spatiotemporal Forecasting
 
 ## File
 ```text
@@ -180,11 +130,6 @@ The ConvLSTM predicts:
 # Running Training Pipelines
 
 From the project root:
-
-## TCN Bushfire Classifier
-```bash
-python -m src.training.tcn_classifier_train
-```
 
 ## DeBERTa Fine-Tuning
 ```bash

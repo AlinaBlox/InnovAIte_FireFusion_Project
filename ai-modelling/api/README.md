@@ -16,7 +16,6 @@
 The **AI Modelling API** is a FastAPI-based REST service that exposes machine learning models for:
 - **Misinformation Detection**: Binary classification of social media posts using DeBERTa v3-large
 - **Bushfire Fire Prediction**: Spatiotemporal fire-occurrence probability per grid cell using a single ConvLSTM (5-D in, 5-D out), taking **8 input channels — 7 ERA5 weather + `is_burning`**
-- **Bushfire Risk Classification (deprecated)**: TCN classifier, retired by the single-ConvLSTM refactor
 
 The API uses a **YAML-driven model registry** to manage checkpoints, scalers, and metadata, enabling easy addition of new models without code changes.
 
@@ -66,8 +65,7 @@ api/
 ├── inference/
 │   ├── __init__.py
 │   ├── misinformation.py            # DeBERTa inference adapter
-│   ├── bushfire_forecaster.py       # ConvLSTM forecasting adapter
-│   └── bushfire_classifier.py       # TCN classification adapter (deprecated)
+│   └── bushfire_forecaster.py       # ConvLSTM forecasting adapter
 │
 └── schemas/
     ├── bushfire.py                  # GeoJSON timeseries Pydantic schemas
@@ -85,7 +83,6 @@ api/
 | `routers/predict.py` | Module | `POST /predict/*` endpoints for inference |
 | `inference/misinformation.py` | Module | DeBERTa text classification logic |
 | `inference/bushfire_forecaster.py` | Module | ConvLSTM time-series forecasting adapter |
-| `inference/bushfire_classifier.py` | Module | TCN risk classification & orchestration — **deprecated** by the single-ConvLSTM refactor |
 | `schemas/bushfire.py` | Module | Pydantic models for GeoJSON I/O validation |
 | `schemas/misinformation.py` | Module | Pydantic models for post input/output |
 
@@ -180,12 +177,6 @@ curl http://localhost:8000/predict/models
       "domain": "bushfire",
       "kind": "bushfire_forecaster",
       "checkpoint": "/path/to/convlstm_forecaster.pth"
-    },
-    {
-      "model_id": "bushfire-classifier-v1",
-      "domain": "bushfire",
-      "kind": "bushfire_classifier",
-      "checkpoint": "/path/to/tcn_classifier.pth"
     }
   ]
 }
@@ -298,7 +289,7 @@ Predict fire-occurrence probability per grid cell for the next timestep (`horizo
 | Property | Required | Description |
 |---|---|---|
 | `observations` | yes | `[seq_len, n_channels]` array. For the deployed checkpoint: **30 timesteps × 8 channels**. Padded/truncated to the checkpoint's `input_steps`. |
-| `id` | no | Cell identifier, echoed in the response and used to join forecaster → classifier output. |
+| `id` | no | Cell identifier, echoed in the response so results can be matched back to the input cell. |
 | `timestamps` | no | ISO-8601 timestamps, must be the same length as `observations`. |
 | `grid_row`, `grid_col` | no | Position of the cell in the model grid. Must be supplied **together**. Strongly recommended — see *Gridded vs batched input*. |
 
@@ -579,12 +570,7 @@ One Feature shown; the rest follow the same shape.
 
 ---
 
-### Bushfire Risk Classification (deprecated)
-
-> **Deprecated.** The architecture has been reduced from two models (ConvLSTM forecaster →
-> TCN classifier) to a single ConvLSTM that predicts fire probability directly. The TCN
-> classifier and `POST /predict/bushfire/classify` are being retired — use
-> `POST /predict/bushfire/forecast`, which now returns `fire_probability` per cell.
+### Risk Levels
 
 **Risk Level Mapping (from fire probability):**
 
