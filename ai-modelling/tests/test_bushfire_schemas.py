@@ -48,7 +48,7 @@ def collection(*properties):
 # --- dimension constants ---------------------------------------------------
 def test_dimension_constants_match_training_config():
     assert N_DEFAULT_FEATURES == len(DEFAULT_FEATURE_NAMES) == 7
-    assert DEFAULT_INPUT_STEPS == 60
+    assert DEFAULT_INPUT_STEPS == 30
     # Single-model ConvLSTM predicts one timestep ahead.
     assert DEFAULT_HORIZON == 1
     assert DEFAULT_FIRE_THRESHOLD == 0.5
