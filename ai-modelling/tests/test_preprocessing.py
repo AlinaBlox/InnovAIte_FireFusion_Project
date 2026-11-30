@@ -121,7 +121,7 @@ class TestRemoveMissing:
 
     def test_fill_nan_scalar(self, fire_df):
         cleaner = DataCleaner(fire_df)
-        cleaner.remove_missing(strategy="fill", fill_value=0)
+        cleaner.remove_missing(strategy="fill", fill_value="0")
         assert cleaner.df.isna().sum().sum() == 0
 
     def test_fill_nan_per_column(self, fire_df):
