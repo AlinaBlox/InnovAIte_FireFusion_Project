@@ -178,8 +178,8 @@ import the bushfire API.
    feature-name key the refactored script can read. Belongs with the checkpoint/metadata work.
 2. Regenerate the forecaster scaler bundle so `grid_shape` is present — without it, gridded
    requests silently keep using the 1×1 fallback.
-3. Retire `POST /predict/bushfire/classify` and `bushfire_classifier.py` once the single-ConvLSTM
-   refactor lands. Marked deprecated in the README for now; the route is still registered.
+3. **Done.** Retired `POST /predict/bushfire/classify` and `bushfire_classifier.py`, together with
+   the TCN model, its training script and checkpoints.
 4. Reconcile `DEFAULT_FEATURE_NAMES` (7 ERA5-Land variables, following the trained checkpoint)
    with `notebooks/research/InputDataSchema.md` (8 static + 10 temporal, the target schema).
 5. Agree a single risk contract with BE/FE. They currently read `properties.risk_factor` — a

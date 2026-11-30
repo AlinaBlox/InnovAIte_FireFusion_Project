@@ -129,13 +129,6 @@ def _load_one(entry: dict[str, Any]) -> LoadedModel | None:
         scaler_ckpt = _resolve_checkpoint(entry.get("scaler_checkpoint"))
         return _load_bushfire_forecaster(model_id, domain, ckpt, scaler_ckpt)
 
-    if kind == "bushfire_classifier":
-        ckpt = _resolve_checkpoint(entry.get("checkpoint"))
-        if ckpt is None:
-            raise ValueError(f"model '{model_id}': bushfire_classifier requires checkpoint")
-        scaler_ckpt = _resolve_checkpoint(entry.get("scaler_checkpoint"))
-        return _load_bushfire_classifier(model_id, domain, ckpt, scaler_ckpt)
-
     raise ValueError(f"model '{model_id}': unknown kind '{kind}'")
 
 
@@ -215,63 +208,6 @@ def _load_bushfire_forecaster(model_id: str, domain: str, ckpt: Path, scaler_pat
         model_id=model_id,
         domain=domain,
         kind="bushfire_forecaster",
-        tokenizer=None,
-        model=model,
-        device=device,
-        max_len=None,
-        checkpoint_path=ckpt,
-        scaler=scaler,
-        metadata=metadata,
-    )
-
-
-def _load_bushfire_classifier(model_id: str, domain: str, ckpt: Path, scaler_path: Path | None = None) -> LoadedModel:
-    if not ckpt.is_file():
-        raise FileNotFoundError(f"Classifier checkpoint not found for '{model_id}': {ckpt}")
-    
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    
-    # Load PyTorch checkpoint
-    checkpoint = torch.load(ckpt, map_location=str(device), weights_only=False)
-    
-    # Reconstruct model from config
-    if "config" in checkpoint:
-        from src.models.bushfire.tcn_classifier import TCNClassifier, ClassifierConfig
-        config = checkpoint.get("config")
-        model = TCNClassifier(config=config)
-        model.load_state_dict(checkpoint["model_state_dict"])
-    else:
-        # Fallback: load directly if checkpoint is just state dict
-        from src.models.bushfire.tcn_classifier import TCNClassifier, ClassifierConfig
-        config = ClassifierConfig()
-        model = TCNClassifier(config=config)
-        model.load_state_dict(checkpoint)
-    
-    model.to(device)
-    model.eval()
-    
-    # Load scaler if provided
-    scaler = None
-    if scaler_path:
-        scaler_path = Path(scaler_path)
-        if scaler_path.is_file():
-            scaler_data = joblib.load(scaler_path)
-            if isinstance(scaler_data, dict):
-                scaler = scaler_data.get("scaler", scaler_data)
-            else:
-                scaler = scaler_data
-    
-    # Build metadata dict
-    metadata = {
-        "lookback_steps": config.lookback_steps if "config" in checkpoint else 60,
-        "n_features": config.n_features if "config" in checkpoint else 7,
-        "feature_names": DEFAULT_FEATURE_NAMES,
-    }
-    
-    return LoadedModel(
-        model_id=model_id,
-        domain=domain,
-        kind="bushfire_classifier",
         tokenizer=None,
         model=model,
         device=device,

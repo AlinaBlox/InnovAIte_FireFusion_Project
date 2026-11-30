@@ -27,10 +27,3 @@ models:
     enabled: true
     checkpoint: src/models/bushfire/checkpoints/convlstm_forecaster.pth
     scaler_checkpoint: src/models/bushfire/checkpoints/convlstm_scaler.pkl
-
-  - id: bushfire-classifier-v1
-    domain: bushfire
-    kind: bushfire_classifier
-    enabled: true
-    checkpoint: src/models/bushfire/checkpoints/tcn_classifier.pth
-    scaler_checkpoint: null
