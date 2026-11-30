@@ -208,31 +208,6 @@ class GriddedTimeSeriesDataset(Dataset):
         y = self.labels[idx + self.input_steps : idx + self.input_steps + self.horizon]
         return X, y
 
-def create_grid_sequences(feature_grid, label_grid, input_steps, horizon):
-    """
-    Create sliding-window sequences from gridded spatiotemporal data.
-
-    Outputs:
-        tuple: (X, y) where:
-            - X (np.ndarray): [n_samples, input_steps, height, width, n_features]
-            - y (np.ndarray): [n_samples, horizon, height, width, 1]
-    """
-    n_timesteps, height, width, n_features = feature_grid.shape
-
-    max_samples = n_timesteps - input_steps - horizon + 1
-    if max_samples <= 0:
-        print(f"Not enough timesteps: {n_timesteps} < {input_steps + horizon}")
-        return np.array([]), np.array([])
-
-    X = np.zeros((max_samples, input_steps, height, width, n_features), dtype=np.float32)
-    y = np.zeros((max_samples, horizon, height, width, 1), dtype=np.float32)
-
-    for i in range(max_samples):
-        X[i] = feature_grid[i:i + input_steps]
-        y[i] = label_grid[i + input_steps:i + input_steps + horizon]
-
-    print(f"  X shape: {X.shape}, y shape: {y.shape}")
-    return X, y
 
 def train_one_epoch(model, dataloader, criterion, optimizer, device):
     """
@@ -691,9 +666,8 @@ def main():
     
     valid_mask_tensor = torch.tensor(valid_mask, dtype=torch.bool)
     
-    # Class imbalance ratio for the loss function (training split only, to avoid leaking val/test distribution).
-    pos_weight, _, _, _ = compute_pos_weight(train_labels, valid_mask)
-    alpha = pos_weight / (1 + pos_weight)
+    # Print the class imbalance (training split only, to avoid leaking val/test distribution).
+    compute_pos_weight(train_labels, valid_mask)
     
     criterion = MaskedTverskyLoss(valid_mask_tensor, alpha=0.3, beta=0.7).to(DEVICE)
     optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
