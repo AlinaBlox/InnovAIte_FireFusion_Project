@@ -6,16 +6,16 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 
 ## Leading model
 
-**Run 4: ConvLSTM-BiLSTM** has the best test-set PR-AUC logged (0.1335) and perfect precision (1.0000), the best-supported pick on the primary (threshold-independent) metric.
+**Run 4: ConvLSTM–BiLSTM** has the best test-set PR-AUC logged (0.1335) and perfect precision (1.0000), the best-supported pick on the primary (threshold-independent) metric.
 
-**Run 3**, a matched M1 baseline with BiLSTM turned off, is the most directly relevant comparison: it uses the same 2019 train / Jan-Mar 2020 val / Dec 10-31 2021 eval setup as Run 4, giving the closest controlled BiLSTM-vs-no-BiLSTM comparison in this log. Under this near-matched setup, BiLSTM wins on PR-AUC and precision, while the plain baseline has higher recall and F2 (0.1476 vs 0.1220).
+**Run 3**, a matched M1 baseline with BiLSTM turned off, is the most directly relevant comparison: it uses the same 2019 train / Jan–Mar 2020 val / Dec 10–31 2021 eval setup as Run 4, giving the closest controlled BiLSTM-vs-no-BiLSTM comparison in this log. Under this near-matched setup, BiLSTM wins on PR-AUC and precision, while the plain baseline has higher recall and F2 (0.1476 vs 0.1220).
 
 | | PR-AUC | F2 | Precision | Recall |
 | --- | --- | --- | --- | --- |
 | **Run 4: BiLSTM** | **0.1335** | 0.1220 | 1.0000 | 0.1000 |
 | Run 3: Matched M1 baseline | 0.1016 | **0.1476** | 0.2581 | 0.1333 |
 | Run 1: Baseline | 0.0897 | 0.1373 | 0.4667 | 0.1167 |
-| Run 5: M1 Baseline (attention comparison) | 0.1002 | 0.0617 | 1.0000 | 0.0500 |
+| Run 6: M1 Baseline (attention comparison) | 0.1002 | 0.0617 | 1.0000 | 0.0500 |
 
 ---
 
@@ -39,11 +39,12 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 | --- | --- | --- | --- | --- | --- |
 | 1: Baseline | 2021, restrictive satellite detections | Legacy 90% ratio (single year, 730 timesteps) | ConvLSTM, `attention="none"`, no BiLSTM/BiConvLSTM | 73,937 | `input_steps=30`, `hidden=(32,16)`, `dropout=0.2`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7` |
 | 2: Less restrictive detections | 2021, less restrictive satellite detections | Legacy 90% ratio (single year, 730 timesteps) | ConvLSTM, `attention="none"`, no BiLSTM/BiConvLSTM | 73,937 | `input_steps=15`, `hidden=(32,16)`, `dropout=0.2`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7`, `epochs=60`, `patience=25` |
-| 3: Matched M1 baseline (BiLSTM off) | Train 2019 / Val Jan-Mar 2020 / **Eval Dec 10-31 2021** | Date-based train/val (matches current script); eval on the same period as the other runs | ConvLSTM, `attention="none"`, `use_bilstm=False` (matches Run 4's config with BiLSTM off) | 73,937 (inferred; not printed in this log) | Same defaults as Run 4: `input_steps=30`, `hidden=(32,16)`, `dropout=0.2`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7`, `epochs=50` (max), `patience=10` |
-| 4: ConvLSTM-BiLSTM | Train 2019 / Val Jan-Mar 2020 / **Eval Dec 10–31 2021** | Date-based train/val (matches current script); eval on the same period as the other runs | ConvLSTM + BiLSTM, `use_bilstm=True` | not reported in log | Default hyperparameters: `input_steps=30`, `hidden=(32,16)`, `dropout=0.2`, `bilstm_hidden_size=8`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7`, `epochs=50` (max) |
-| 5: M1 Baseline (attention comparison) | 2021, restrictive detections, same dataset as Run 1 | Legacy 90% ratio, same split as Run 1 | ConvLSTM, `attention="none"` (M1) | 73,937 | `input_steps=30`, `hidden=(32,16)`, `lr=0.001`, `batch=1` (Run 1 used `batch=8`), Tversky `α=0.3, β=0.7`, `epochs=50`, `patience=10` |
-| 6: M3 Patchwise Self-Attention | 2021, restrictive detections, same dataset as Run 1 & 5 | Legacy 90% ratio, same split as Run 1 & 5 | ConvLSTM + patchwise self-attention (layer 1), footprint 7×7, dilation 1, share_planes=8 | 110,369 | Same as Run 5 except architecture |
-| 7: M2 Attention, 1 epoch smoke test | 2021, less restrictive detections, same labels as Run 2 | Legacy 90% ratio (single year, 730 timesteps) | ConvLSTM + patchwise attention | 110,369 | `input_steps=30`, `lr=0.001`, `epochs=1` (not early-stopped, hit configured max), `patience=10` |
+| 3: Matched M1 baseline (BiLSTM off) | Train 2019 / Val Jan–Mar 2020 / **Eval Dec 10–31 2021** | Date-based train/val (matches current script); eval on the same period as the other runs | ConvLSTM, `attention="none"`, `use_bilstm=False` (matches Run 4's config with BiLSTM off) | 73,937 (inferred; not printed in this log) | Same defaults as Run 4: `input_steps=30`, `hidden=(32,16)`, `dropout=0.2`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7`, `epochs=50` (max), `patience=10` |
+| 4: ConvLSTM–BiLSTM | Train 2019 / Val Jan–Mar 2020 / **Eval Dec 10–31 2021** | Date-based train/val (matches current script); eval on the same period as the other runs | ConvLSTM + BiLSTM, `use_bilstm=True` | not reported in log | Default hyperparameters: `input_steps=30`, `hidden=(32,16)`, `dropout=0.2`, `bilstm_hidden_size=8`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7`, `epochs=50` (max) |
+| 5: ConvLSTM–BiConvLSTM | 2021, corrected fire labels (cell_y − 1 alignment fix) | Legacy chronological split (same window counts as Run 1, 6 & 7), expressed as 76.5% / 13.5% / 10% of 730 timesteps | ConvLSTM + BiConvLSTM, `use_biconvlstm=True` | 87,825 | `input_steps=30`, `hidden=(32,16)`, `dropout=0.2`, `biconvlstm_hidden_size=8`, `biconvlstm_kernel_size=3`, `lr=0.001`, `batch=8`, Tversky `α=0.3, β=0.7`, `epochs=50` (max), `patience=10` |
+| 6: M1 Baseline (attention comparison) | 2021, restrictive detections, same dataset as Run 1 | Legacy 90% ratio, same split as Run 1 | ConvLSTM, `attention="none"` (M1) | 73,937 | `input_steps=30`, `hidden=(32,16)`, `lr=0.001`, `batch=1` (Run 1 used `batch=8`), Tversky `α=0.3, β=0.7`, `epochs=50`, `patience=10` |
+| 7: M3 Patchwise Self-Attention | 2021, restrictive detections, same dataset as Run 1 & 6 | Legacy 90% ratio, same split as Run 1 & 6 | ConvLSTM + patchwise self-attention (layer 1), footprint 7×7, dilation 1, share_planes=8 | 110,369 | Same as Run 6 except architecture |
+| 8: M2 Attention, 1 epoch smoke test | 2021, less restrictive detections, same labels as Run 2 | Legacy 90% ratio (single year, 730 timesteps) | ConvLSTM + patchwise attention | 110,369 | `input_steps=30`, `lr=0.001`, `epochs=1` (not early-stopped, hit configured max), `patience=10` |
 
 ### Outcome
 
@@ -52,10 +53,11 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 | 1: Baseline | 0.960823 (epoch 35) | 0.4667 | 0.1167 | 0.1373 | 0.0897 | 0.4946 | 0.6183 |
 | 2: Less restrictive detections | 0.866349 (epoch 53) | 0.0607 | 0.0599 | 0.0601 | 0.0278 | 0.5826 | 0.0010 |
 | 3: Matched M1 baseline (BiLSTM off) | 0.670757 (epoch 30) | 0.2581 | 0.1333 | 0.1476 | 0.1016 | 0.5995 | 0.8776 |
-| 4: ConvLSTM-BiLSTM | 0.738823 (epoch 17) | 1.0000 | 0.1000 | 0.1220 | 0.1335 | 0.6491 | 0.8772 |
-| 5: M1 Baseline (attention comparison) | 0.318840 (epoch 44) | 1.0000 | 0.0500 | 0.0617 | 0.1002 | 0.6916 | 0.0000 |
-| 6: M3 Patchwise Self-Attention | 0.999788 (epoch 9, early-stopped) | 0.0000 | 0.0000 | 0.0000 | 0.0001 | 0.3708 | 0.3933 |
-| 7: M2 Attention, 1 epoch smoke test | 0.998719 (epoch 1, only epoch) | 0.0007 | 0.3410 | 0.0034 | 0.0007 | 0.6352 | 0.5541 |
+| 4: ConvLSTM–BiLSTM | 0.738823 (epoch 17) | 1.0000 | 0.1000 | 0.1220 | 0.1335 | 0.6491 | 0.8772 |
+| 5: ConvLSTM–BiConvLSTM | 0.999508 (epoch 12) | 0.0000 | 0.0000 | 0.0000 | 0.0001 | 0.4078 | 0.1982 |
+| 6: M1 Baseline (attention comparison) | 0.318840 (epoch 44) | 1.0000 | 0.0500 | 0.0617 | 0.1002 | 0.6916 | 0.0000 |
+| 7: M3 Patchwise Self-Attention | 0.999788 (epoch 9, early-stopped) | 0.0000 | 0.0000 | 0.0000 | 0.0001 | 0.3708 | 0.3933 |
+| 8: M2 Attention, 1 epoch smoke test | 0.998719 (epoch 1, only epoch) | 0.0007 | 0.3410 | 0.0034 | 0.0007 | 0.6352 | 0.5541 |
 
 ---
 
@@ -68,7 +70,7 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 - Valid cells: 14,257 / 28,400 (50.2%)
 - Labels: "restrictive" satellite detections, only 976 positive cells across the full grid (positive rate 0.0123%), pos_weight (neg/pos) ≈ 8150
 
-**Split policy**
+**Split policy** *(legacy, predates the current date-based split)*
 - 90% ratio split into train/val (657 timesteps), remaining 10% as test (73 timesteps)
 - Train/val further split → train 558 / val 99 timesteps
 - Windowed sequences: 528 train / 69 val / 43 test
@@ -108,6 +110,8 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 ---
 
 ### Run 2: Less restrictive satellite detections (2021)
+
+**Not a clean ablation against Run 1.** In addition to the less-restrictive detection labels, three training-config values also changed from the Run 1 defaults (see below), so differences in outcome can't be attributed to label restrictiveness alone.
 
 **Data**
 - Grid: `(730, 142, 200, 7)`, same year/grid as Run 1
@@ -160,8 +164,8 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 **Same configuration as Run 4 (ConvLSTM–BiLSTM), with `use_bilstm=False`.** This is the closest controlled BiLSTM-on/BiLSTM-off comparison logged so far, sharing the same 2019 train / Jan–Mar 2020 val / Dec 10–31 2021 eval setup as Run 4.
 
 **Data**
-- Training: 2019
-- Validation: January–March 2020
+- Training: 2019 (matches current script's `TRAIN_START`/`TRAIN_END`, same as Run 4)
+- Validation: January–March 2020 (matches current script's `VAL_TARGET_START`/`VAL_TARGET_END`, same as Run 4)
 - Evaluation: **December 10, 2021 12:00 – December 31, 2021 12:00 UTC** (same period as Run 4)
 - Training labels: not reported in this log
 
@@ -204,9 +208,9 @@ Log of ConvLSTM bushfire-classifier training runs: configuration, data used, and
 Trained and validated on 2019–2020 data (2019 train, Jan–Mar 2020 val); evaluated on the same period as the other runs in this log.
 
 **Data**
-- Training: 2019
-- Validation: January–March 2020
-- Evaluation: **December 10, 2021 12:00 – December 31, 2021 12:00 UTC**
+- Training: 2019 (matches current script's `TRAIN_START`/`TRAIN_END`)
+- Validation: January–March 2020 (matches current script's `VAL_TARGET_START`/`VAL_TARGET_END`)
+- Evaluation: **December 10, 2021 12:00 – December 31, 2021 12:00 UTC** (same period as the other runs in this log)
 - Training labels: 7,227 positive cells / 10,214,233 negative cells, positive rate 0.0707%, pos_weight (neg/pos) ≈ 1413.3, a different (larger, "corrected") training-label source than Runs 1–2's 2021 legacy dataset
 
 **Architecture**: confirmed default hyperparameters (not printed in this log, but per script/config defaults)
@@ -245,13 +249,59 @@ Trained and validated on 2019–2020 data (2019 train, Jan–Mar 2020 val); eval
 
 ---
 
-### Runs 5 & 6: M1 Baseline vs. M3 Patchwise Self-Attention
+### Run 5: ConvLSTM–BiConvLSTM (2021, corrected fire labels)
+
+**Different split/mask from Runs 3–4.** This run uses the 2021 legacy grid (same as Runs 1, 2, 6, 7), not Run 3/4's 2019-train / Jan–Mar-2020-val / Dec-2021-eval date-based split, so it isn't directly comparable to Runs 3–4. Its test partition (25 Nov 12:00 – 31 Dec 12:00 2021) resolves to the same window counts as Runs 1, 6, and 7 (528 train / 69 val / 43 test), just expressed here as a 76.5% / 13.5% / 10% chronological split of the 730-timestep grid rather than a nested 90%-then-85/15 split.
+
+**Device:** CUDA, Tesla T4, 1.25 hours, with gradient checkpointing enabled to fit `batch_size=8` in memory
+
+**Data**
+- Grid: `(730, 142, 200, 7)`, same 2021 dataset as Runs 1, 6, 7; valid cells 14,257 / 28,400 (50.2%)
+- Labels: uses a fire-row alignment correction (`cell_y − 1`) not confirmed as applied in Runs 1/2/6/7/8; training positive count (991) differs slightly from Run 1's (976) as a result, though test positive count (60) matches
+- Positive rate (train): 0.0125%, pos_weight (neg/pos) ≈ 8,027
+- Partitions: Training 16 Jan 00:00 – 6 Oct 12:00 (528 windows, 991 positive targets); Validation 7 Oct 00:00 – 25 Nov 00:00 (69 windows, 34 positive targets); Test 25 Nov 12:00 – 31 Dec 12:00 (43 windows, 60 positive targets)
+
+**Architecture**
+- ConvLSTM + BiConvLSTM (`use_biconvlstm = True`, `use_bilstm = False`, attention disabled)
+- `biconvlstm_hidden_size = 8`, `biconvlstm_kernel_size = 3`
+- `hidden_size_1 = 32`, `hidden_size_2 = 16`, `dropout = 0.2` (script defaults, unchanged from the committed script per the report)
+- Total params: 87,825
+
+**Training config**
+- Loss: Tversky, `alpha = 0.3`, `beta = 0.7`
+- Optimizer: Adam, `lr = 0.001`
+- `batch_size = 8`, `epochs = 50` (max), `patience = 10`
+- `input_steps = 30`, `horizon = 1`
+
+**Outcome**
+- Early stopped at epoch 22; best val loss **0.999508** at epoch 12 (improved on epoch 1 by less than 0.0004; Tversky loss stayed between 0.9977–0.9995 every epoch, indicating essentially no train-time overlap between predicted and actual fire cells)
+- Selected threshold: **0.1982** (val F2 = 0.0007)
+
+| Metric | Value |
+| --- | --- |
+| PR-AUC | 0.0001 |
+| Skill (vs no-skill PR-AUC 0.0001) | 0.8x (at/below chance) |
+| Precision | 0.00% |
+| Recall | 0.00% |
+| F1 | 0.0000 |
+| F2 | 0.0000 |
+| Brier | 0.0008 |
+| ROC-AUC | 0.4078 |
+| TP / FP / FN / TN | 0 / 3,130 / 60 / 609,861 |
+| Test positive rate | 0.0098% (60 of 613,051 cells) |
+
+**Notes**
+- Underperformed a trivial persistence baseline (predict "still burning" if burning last step) on every metric: the baseline scored 8/60 true positives (F2 0.1379) vs. this model's 0/60 (F2 0.0000).
+
+---
+
+### Runs 6 & 7: M1 Baseline vs. M3 Patchwise Self-Attention
 
 **Source:** "FireFusion: ConvLSTM Baseline (M1) vs. Patchwise Self-Attention (M3)" report, Emil Srambikudiyil Daniel
 
 This is the cleanest architecture comparison logged so far: both runs used the **identical cached dataset, split, scaler, and loss function**; the only intentional variable is the attention mechanism. Both also use the same "restrictive satellite detections" 2021 dataset and legacy 90% ratio split as Run 1.
 
-One variable was *not* held constant vs. Run 1 specifically: **`batch_size = 1`** here (reduced from the default 8 "due to GPU memory limits"), whereas Run 1 used `batch=8`. Runs 5 and 6 are directly comparable *to each other*; comparing Run 5 to Run 1 has this batch-size confound.
+One variable was *not* held constant vs. Run 1 specifically: **`batch_size = 1`** here (reduced from the default 8 "due to GPU memory limits"), whereas Run 1 used `batch=8`. Runs 6 and 7 are directly comparable *to each other*; comparing Run 6 to Run 1 has this batch-size confound.
 
 **Data & split** (identical for both runs, matches Run 1 exactly)
 - Grid: `(730, 142, 200, 7)`; valid cells 14,257 / 28,400 (50.2%)
@@ -265,7 +315,7 @@ One variable was *not* held constant vs. Run 1 specifically: **`batch_size = 1`*
 
 **Architecture**
 
-|  | Run 5: M1 Baseline | Run 6: M3 Self-Attention |
+|  | Run 6: M1 Baseline | Run 7: M3 Self-Attention |
 | --- | --- | --- |
 | Gate operator | Standard Conv2d | Patchwise self-attention (layer 1) |
 | Attention footprint / dilation | n/a | 7×7, dilation 1 |
@@ -276,7 +326,7 @@ One variable was *not* held constant vs. Run 1 specifically: **`batch_size = 1`*
 
 **Training behaviour**
 
-|  | Run 5: M1 Baseline | Run 6: M3 Self-Attention |
+|  | Run 6: M1 Baseline | Run 7: M3 Self-Attention |
 | --- | --- | --- |
 | Epochs run | 50 (completed) | 19 (early-stopped, patience 10) |
 | Best epoch / best val loss | 44 / 0.318840 | 9 / 0.999788 |
@@ -286,7 +336,7 @@ Both models spent their first ~19 epochs pinned near val loss 0.999: the Tversky
 
 **Test set performance**
 
-| Metric | Run 5: M1 Baseline | Run 6: M3 Self-Attention |
+| Metric | Run 6: M1 Baseline | Run 7: M3 Self-Attention |
 | --- | --- | --- |
 | PR-AUC (primary metric, threshold-independent) | 0.1002 | 0.0001 (= no-skill floor) |
 | Skill vs. no-skill (0.0001) | 1024x | 0.7x |
@@ -307,21 +357,21 @@ Out of 60 fire cells in the test set, M1 correctly flagged 3 with zero false pos
 
 ---
 
-### Run 7: M2 Attention, less restrictive detections, 1 epoch smoke test
+### Run 8: M2 Attention, less restrictive detections, 1 epoch smoke test
 
-**Device:** CUDA
+**Device:** CUDA (unlike Runs 1–4, which ran on CPU)
 
 **Not a meaningful training result: logged for completeness/traceability, not for comparison.** `Epochs: 1` was the configured max (not an early stop), so the model trained for a single gradient pass over all batches. Its test metrics (128,628 false positives against 89 true positives; Brier 0.2765 vs. ~0.0001–0.001 for fully-trained runs) are consistent with a near-initialization model, not a converged one. Treat this as a smoke test / pipeline sanity check.
 
 **Data**
 - Grid: `(730, 142, 200, 7)`; valid cells 14,257 / 28,400 (50.2%), same as all prior runs
 - Labels: less restrictive satellite detections, 9,561 positive cells, positive rate 0.1202%, pos_weight ≈ 831.1, **same label source as Run 2**, but not a clean comparison to it (see below)
-- Split: legacy 90% ratio → train+val 657 steps / test 73 steps (same as Runs 1–2, 5–6)
+- Split: legacy 90% ratio → train+val 657 steps / test 73 steps (same as Runs 1–2, 6–7)
 - `input_steps = 30` (`Minimum needed: 31`), **differs from Run 2's `input_steps = 15`**, despite sharing the same label source
 - Sequences: 528 train / 69 val / 43 test
 
 **Architecture**
-- ConvLSTM + patchwise attention (`ATTENTION='patchwise'`), 110,369 total parameters; matches Run 6's M3 architecture exactly (same param count), so presumably the same `footprint=7`, `dilation=1`, `share_planes=8`, `hidden=(32,16)` configuration, though not restated in this log
+- ConvLSTM + patchwise attention (`ATTENTION='patchwise'`), 110,369 total parameters; matches Run 7's M3 architecture exactly (same param count), so presumably the same `footprint=7`, `dilation=1`, `share_planes=8`, `hidden=(32,16)` configuration, though not restated in this log
 
 **Training config**
 - Loss: Tversky (`alpha`/`beta` not printed in this log; not confirmed as default here)
@@ -352,6 +402,13 @@ Out of 60 fire cells in the test set, M1 correctly flagged 3 with zero false pos
 ---
  
 # Analysis and recommendations
+
+> **Consolidation note:** This analysis was originally
+> written for seven training runs. Following consolidation,
+> original Runs 5, 6 and 7 correspond to Runs 6, 7 and 8,
+> respectively. Run 5 (ConvLSTM–BiConvLSTM) was not
+> included in the original review. Run references below
+> have been updated to match the consolidated log.
  
 The runs above establish a working pipeline and a consistent evaluation protocol across seven configurations. The section below reviews those runs for the patterns that look worth pursuing, the areas where the current setup limits what the results can show, and a suggested order of work from here. The current ranking is best treated as provisional rather than settled, and the recommendations below are ordered partly by how much they would tighten that signal.
  
@@ -361,15 +418,15 @@ The runs above establish a working pipeline and a consistent evaluation protocol
  
 ### Batch size and optimizer step count
  
-The largest effect visible anywhere in this log came from Runs 1 and 5, which share the same cached dataset, split, scaler, architecture, loss function, learning rate and `input_steps`. The one difference is `batch_size` 8 against 1, reduced in Run 5 to fit GPU memory. Best validation loss moved from 0.960823 to 0.318840.
+The largest effect visible anywhere in this log came from Runs 1 and 6, which share the same cached dataset, split, scaler, architecture, loss function, learning rate and `input_steps`. The one difference is `batch_size` 8 against 1, reduced in Run 6 to fit GPU memory. Best validation loss moved from 0.960823 to 0.318840.
  
-That gap is larger than anything produced by the architecture changes tested so far. Run 1's best validation loss of 0.960823 sits close to the trivial "predict nothing" solution that the Run 5/6 section identifies, while Run 5 moved well clear of it. This indicates the models tested so far may have been limited more by optimisation than by capacity.
+That gap is larger than anything produced by the architecture changes tested so far. Run 1's best validation loss of 0.960823 sits close to the trivial "predict nothing" solution that the Run 6/7 section identifies, while Run 6 moved well clear of it. This indicates the models tested so far may have been limited more by optimisation than by capacity.
  
 A deliberate sweep at batch 1, 2, 4 and 8 with everything else fixed could be worth doing. It is also worth separating the two mechanisms in play, since batch 1 delivers both noisier gradients and eight times the optimizer steps per epoch. If step count is the driver, raising the learning rate or the epoch budget at batch 8 should reproduce the benefit at lower wall-clock cost.
  
 ### Early stopping patience
  
-Every run in this log spends its first 9 to 24 epochs near validation loss 0.999, which the Run 5/6 section correctly identifies as the Tversky trivial solution under this class imbalance. With `patience = 10`, the stopping window is shorter than the plateau itself, so runs can be halted before learning has begun. Run 6 stopped at epoch 19; Run 5 cleared the same plateau on the same data at roughly epoch 20 to 24.
+Every run in this log spends its first 9 to 24 epochs near validation loss 0.999, which the Run 6/7 section correctly identifies as the Tversky trivial solution under this class imbalance. With `patience = 10`, the stopping window is shorter than the plateau itself, so runs can be halted before learning has begun. Run 7 stopped at epoch 19; Run 6 cleared the same plateau on the same data at roughly epoch 20 to 24.
  
 Raising patience to 25 to 30, or adding a minimum-epoch floor that blocks early stopping before around epoch 30, would remove this as a source of variation between runs. This is a low-cost change with a high chance of altering conclusions.
  
@@ -389,7 +446,7 @@ Run 4 shifted the operating point toward precision relative to the matched basel
  
 ### Satellite detection restrictiveness
  
-The restrictive detections should remain the default for now. The loose-detection runs point the other way, but neither is yet in a position to settle the question. Run 2 varied `input_steps`, `epochs` and `patience` alongside the label source, which its own notes flag, and Run 7 is a single-epoch smoke test.
+The restrictive detections should remain the default for now. The loose-detection runs point the other way, but neither is yet in a position to settle the question. Run 2 varied `input_steps`, `epochs` and `patience` alongside the label source, which its own notes flag, and Run 8 is a single-epoch smoke test.
  
 What does support keeping the restrictive set is the Run 2 result. The selected threshold fell to 0.0010 and precision to 0.0607, against 0.4667 in Run 1, which describes a model spreading low confidence across a wide area rather than committing anywhere. Validation loss also improved under the loose labels, 0.866349 against 0.960823, while test precision fell. An objective that becomes easier to fit while predictions become worse is consistent with the model absorbing label noise. The additional 8,585 positive cells are by construction the detections the restrictive filter judged least reliable.
  
@@ -397,7 +454,7 @@ The counterweight is that 976 positive cells across a full year is very little s
  
 ### Attention architectures
  
-Run 6 is better read as a result about the stopping criterion than about attention. Its own note makes this point, and it deserves more weight than its current placement suggests: M3 stopped at epoch 19, before reaching the plateau breakthrough that M1 needed a comparable number of extra epochs to reach on identical data.
+Run 7 is better read as a result about the stopping criterion than about attention. Its own note makes this point, and it deserves more weight than its current placement suggests: M3 stopped at epoch 19, before reaching the plateau breakthrough that M1 needed a comparable number of extra epochs to reach on identical data.
  
 Attention therefore remains untested rather than ruled out. Rerunning M3 with patience 30 and batch 1 would give the first genuine read on it. Given that M3 adds 36,432 parameters over the baseline, it is a reasonable candidate to benefit most from the optimisation changes described above.
  
@@ -433,9 +490,9 @@ These are inexpensive to compute on the existing test set and they set the bar t
 | --- | --- | --- |
 | 1 | Add persistence and climatology baselines on the existing test set | Sets the reference point that all architecture comparisons depend on; low cost |
 | 2 | Add bootstrap confidence intervals over the test positives | Establishes whether current differences are distinguishable from noise |
-| 3 | Raise patience to 25–30 and add a minimum-epoch floor | Removes the plateau-length confound affecting Run 6 and possibly others |
+| 3 | Raise patience to 25–30 and add a minimum-epoch floor | Removes the plateau-length confound affecting Run 7 and possibly others |
 | 4 | Sweep batch size (1 / 2 / 4 / 8) at fixed seed and architecture | Tests the largest observed effect in the log under controlled conditions |
-| 5 | Run the controlled restrictive-versus-loose label comparison | Settles the label question that Runs 2 and 7 could not isolate |
+| 5 | Run the controlled restrictive-versus-loose label comparison | Settles the label question that Runs 2 and 8 could not isolate |
 | 6 | Rerun M3 attention under the revised stopping criterion | Gives attention its first uncompromised test |
 | 7 | Add neighbourhood-tolerant scoring alongside exact matching | Reveals coarse spatial skill that strict matching may be hiding |
 | 8 | Record seeds and repeat the two leading configurations three times | Quantifies run-to-run variance before any final architecture claim |
