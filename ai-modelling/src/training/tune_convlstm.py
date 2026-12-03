@@ -6,7 +6,7 @@ attention="none", use_bilstm=False, use_biconvlstm=False.
 
 Usage:
     pip install optuna
-    python -m src.training.tune_convlstm_baseline
+    python -m src.training.tune_convlstm
 """
 
 import json
