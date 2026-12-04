@@ -52,27 +52,29 @@ A lightweight **FastAPI** application that exposes trained models as HTTP endpoi
 | Script | Purpose |
 |---|---|
 | `main.py` | Application entrypoint. Initialises the FastAPI app, registers the `health` and `predict` routers, and triggers `load_models()` on startup via the lifespan context manager. Run with `uvicorn api.main:app --reload --host 0.0.0.0 --port 8080`. |
-| `model_loader.py` | Loads and caches all enabled model checkpoints declared in `config/models.yaml` at startup. Provides `get_model(model_id)`, `list_models()`, `default_model_id_for_domain()`, `is_ready()`, and `load_errors()` for use by routers and inference modules. Supports `deberta_sequence_binary` kind; extensible for new model types. |
+| `model_loader.py` | Loads and caches enabled model checkpoints declared in `config/models.yaml` at startup. Provides `get_model(model_id)`, `list_models()`, `default_model_id_for_domain()`, `is_ready()`, and `load_errors()` for routers and inference modules. Supports `placeholder`, `deberta_sequence_binary`, `deberta_multitask`, and `bushfire_forecaster` model kinds. |
 
 ### `api/routers/`
 
 | Script | Purpose |
 |---|---|
 | `health.py` | Liveness and readiness probes. Exposes `GET /health` (returns `{"status": "ok"}`) and `GET /ready` (returns readiness state and any model load errors). |
-| `predict.py` | Prediction endpoint. Accepts a social media post payload, resolves the appropriate loaded model via `model_loader`, and calls the misinformation inference pipeline. |
+| `predict.py` | Defines the `POST /predict/misinformation` endpoint for misinformation detection, `POST /predict/bushfire/forecast` for bushfire forecasting, and `GET /predict/models` for listing loaded models. Uses `model_loader.py` to resolve the appropriate models for inference. |
 | `__init__.py` | Marks `routers/` as a Python package. |
 
 ### `api/schemas/`
 
 | Script | Purpose |
 |---|---|
-| `misinformation.py` | Pydantic models for the misinformation prediction endpoint. `MisinformationPostIn` validates incoming post data (id, content, platform, share count, timestamp, URL). `MisinformationPostOut` defines the structured response including label, confidence, probabilities, risk score, and severity. |
+| `misinformation.py` | Defines Pydantic request and response schemas for misinformation detection. `MisinformationPostIn` validates incoming social media post data. `MisinformationPostOut` defines the structured response containing post details, model information, and task predictions (`TaskPrediction`), including each task's label, confidence, and class probabilities. |
+| `bushfire.py` | Defines Pydantic request and validation schemas for bushfire forecasting, including `ForecastRequest` used by `POST /predict/bushfire/forecast`. |
 
 ### `api/inference/`
 
 | Script | Purpose |
 |---|---|
-| `misinformation.py` | Pure inference logic for misinformation scoring. Calls `deberta.classify_text()` with the loaded model bundle, computes a `risk_score` via max-softmax, maps it to a severity level (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`), and returns a fully structured result dict. Decoupled from routing so it can be tested independently. |
+| `misinformation.py` | Handles misinformation inference using the loaded DeBERTa model. Supports multitask classification through `classify_multitask()` and binary classification through `classify_text()`. Returns structured post information, model details, and task predictions. |
+| `bushfire_forecaster.py` | Handles inference for the bushfire forecasting model, using the loaded forecaster and validated input data to generate predictions. |
 | `__init__.py` | Exports `predict_misinformation` as the public inference entrypoint for the package. |
 
 ---
@@ -85,13 +87,12 @@ ETL and preprocessing scripts for geospatial bushfire data ingested from Google 
 
 | Script | Purpose |
 |---|---|
-| `era5_dataset.py` | Fetches and processes ERA5 reanalysis climate data (temperature, wind, radiation, soil moisture) used as input features for the bushfire models. |
-| `era5_land_dataset_extraction.js` | Google Earth Engine JavaScript script for extracting ERA5-Land dataset time series from GEE. |
-| `cams-dataset.py` | Implements ingestion of CAMS (Copernicus Atmosphere Monitoring Service) atmospheric data as an additional data source. |
-| `climate_dataset.py` | General climate dataset loading and preparation utilities shared across data sources. |
-| `gee_api.py` | Python wrapper for authenticating and querying the Google Earth Engine API. |
+| `era5/era5_dataset.py` | Fetches and processes ERA5 reanalysis climate data (temperature, wind, radiation, soil moisture) used as input features for the bushfire models. |
+| `era5-land/era5_land_dataset_extraction.js` | Google Earth Engine JavaScript script for extracting ERA5-Land dataset time series from GEE. |
+| `cams/cams-dataset.py` | Implements ingestion of CAMS (Copernicus Atmosphere Monitoring Service) atmospheric data as an additional data source. |
+| `climate/climate_dataset.py` | General climate dataset loading and preparation utilities shared across data sources. |
+| `gee-api/gee_api.py` | Python wrapper for authenticating and querying the Google Earth Engine API. |
 | `preprocessing.py` | Data cleaning and preprocessing pipeline: handles missing values, type coercion, and timestep alignment across datasets. |
-| `data_processing.py` | Higher-level data processing orchestration combining multiple sources into model-ready feature sets. |
 | `transforms.py` | Feature transformation utilities: scaling, normalisation, and resampling of geospatial time series. |
 
 
@@ -99,7 +100,7 @@ ETL and preprocessing scripts for geospatial bushfire data ingested from Google 
 
 | Script | Purpose |
 |---|---|
-| `s3_client.py` | AWS S3 storage client. Centralises S3 authentication and common bucket operations (list, read, write, upload, download) so bushfire and NLP pipelines can load inputs and persist outputs and model artifacts consistently. |
+| `s3-bucket/s3_connection.py` | AWS S3 utility using `boto3` to create an S3 client, list buckets and objects, upload and download files, read and delete objects, and generate presigned URLs. Requires valid AWS credentials and bucket configuration. |
 
 ### `src/models/bushfire/`
 
@@ -107,12 +108,9 @@ Bushfire risk prediction model definitions and architecture code.
 
 | Script / Folder | Purpose |
 |---|---|
-| `fire_risk_pipeline.py` | End-to-end pipeline that chains preprocessing, feature extraction, and model inference to produce a fire risk score from raw climate inputs. |
-| `risk_classifier.py` | Classifier model definition for categorical fire risk prediction (e.g. low / moderate / high / extreme). |
 | `ts_convlstm_forecaster.py` | ConvLSTM model architecture for spatiotemporal forecasting of fire conditions across a grid. |
-| `ts_convlstm_forecaster_inference.py` | Inference wrapper for the ConvLSTM forecaster: loads a saved checkpoint and runs predictions on new input sequences. |
 | `LSTM forecaster/` | Subfolder containing the full LSTM forecasting model implementation. |
-| `checkpoints/` | Saved model weights and scaler artifacts produced during training (`.pth` and `.pkl` files, not tracked in git). |
+| `checkpoints/` | Contains saved model weights (`.pth`), scaler artifacts (`.pkl`), and checkpoint documentation for the bushfire forecasting models. |
 
 ### `src/models/misinformation/`
 
@@ -122,7 +120,6 @@ Misinformation detection model definitions using transformer-based NLP.
 |---|---|
 | `deberta.py` | DeBERTa-based sequence classifier for binary misinformation detection. Provides `classify_text()` (used by the inference layer) and `load_classifier_from_checkpoint()` (used by `model_loader.py`). Also defines `DebertaMisinfoTrainConfig` with default hyperparameters. |
 | `llm_client.py` | Client for calling external LLM APIs (OpenAI / Google Gemini) to support narrative analysis and alternative misinformation detection approaches. |
-| `nlp_pipeline.py` | Higher-level NLP pipeline incorporating narrative clustering logic to group related misinformation posts and identify coordinated patterns. |
 
 ### `src/training/`
 
@@ -130,8 +127,8 @@ Training scripts for all model types.
 
 | Script / Folder | Purpose |
 |---|---|
-| `bushfire_training.py` | Training entrypoint for bushfire risk classifier models. Loads prepared climate features, runs the training loop, and saves model checkpoints. |
-| `train_deberta.py` | Fine-tuning script for the DeBERTa misinformation classifier. Loads labelled social media post data, fine-tunes the transformer, and saves the checkpoint and training metadata. |
+| `deberta_train.py` | Fine-tuning script for binary DeBERTa misinformation classification using labelled training data. Evaluates classification performance and saves the trained model. |
+| `deberta_multitask_train.py` | Trains a multitask DeBERTa model with shared encoding and separate classification heads for misinformation, urgency, and humanitarian tasks. Supports optional LoRA fine-tuning. |
 | `ts_convlstm_forecaster_train.py` | Training script for the ConvLSTM spatiotemporal forecaster. |
 | `LSTM/ts_forecaster_train.py` | Full training pipeline for the multivariate LSTM time-series forecaster. Loads ERA5 climate features, scales data, creates sliding-window sequences (60-step input → 2-step horizon), trains with early stopping, evaluates on the test set in original units (MAE, RMSE, MAPE per feature), and saves the trained model and scaler to `checkpoints/`. |
 
@@ -139,7 +136,7 @@ Training scripts for all model types.
 
 | Script | Purpose |
 |---|---|
-| `visualisers.py` | Plotting and visualisation utilities for model outputs, training curves, and geospatial data. Used across notebooks and evaluation scripts. |
+| `visualizers.py` | Plotting and visualisation utilities for model outputs, training curves, and geospatial data. Used across notebooks and evaluation scripts. |
 
 ---
 
@@ -184,8 +181,8 @@ uvicorn api.main:app --reload --host 0.0.0.0 --port 8080
 # Bushfire LSTM forecaster
 python src/training/LSTM/ts_forecaster_train.py
 
-# Misinformation DeBERTa classifier
-python src/training/train_deberta.py
+# Binary misinformation DeBERTa classifier
+python src/training/deberta_train.py --train data/train.json --output-dir checkpoints/misinfo-deberta
 ```
 
 ### 4. Run tests
