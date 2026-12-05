@@ -11,7 +11,7 @@ on:
   push:
     branches:
       - main
-      - "feature/**"
+      - "feat/**"
     paths:
       - "infrastructure/terraform/**"
       - ".github/workflows/terraform-ci.yml"
