@@ -4,15 +4,14 @@ on:
   pull_request:
     branches:
       - main
-      - developer
     paths:
       - "infrastructure/terraform/**"
       - ".github/workflows/terraform-ci.yml"
 
   push:
     branches:
-      - developer
-      - "feature/**"
+      - main
+      - "feat/**"
     paths:
       - "infrastructure/terraform/**"
       - ".github/workflows/terraform-ci.yml"
