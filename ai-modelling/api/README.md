@@ -14,7 +14,7 @@
 ## Overview
 
 The **AI Modelling API** is a FastAPI-based REST service that exposes machine learning models for:
-- **Misinformation Detection**: Binary classification of social media posts using DeBERTa v3-large
+- **Misinformation Detection**: Multitask classification of social media posts using DeBERTa, with separate prediction heads for misinformation, urgency, and humanitarian category.
 - **Bushfire Fire Prediction**: Spatiotemporal fire-occurrence probability per grid cell using a single ConvLSTM (5-D in, 5-D out), taking **8 input channels — 7 ERA5 weather + `is_burning`**
 
 The API uses a **YAML-driven model registry** to manage checkpoints, scalers, and metadata, enabling easy addition of new models without code changes.
@@ -169,7 +169,7 @@ curl http://localhost:8000/predict/models
     {
       "model_id": "misinfo-deberta",
       "domain": "misinformation",
-      "kind": "deberta_sequence_binary",
+      "kind": "deberta_multitask",
       "checkpoint": "/path/to/deberta"
     },
     {
@@ -606,6 +606,6 @@ Thresholds live in one place — `prob_to_risk_level()` in `api/schemas/bushfire
        # Validate, preprocess, infer, postprocess
        return result
    ```
-5. **Add Pydantic schemas** in `api/schemas/my_domain.py`
-6. **Add route** in `api/routers/predict.py`
-7. **Test** with example payloads
+4. **Add Pydantic schemas** in `api/schemas/my_domain.py`
+5. **Add route** in `api/routers/predict.py`
+6. **Test** with example payloads

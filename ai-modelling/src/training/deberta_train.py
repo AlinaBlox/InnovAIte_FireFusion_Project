@@ -3,7 +3,7 @@ Fine-tune DeBERTa on a JSON list with ``claim`` and ``label`` (0 or 1).
 
 From ``ai-modelling/``:
 
-  python src/training/train_deberta.py --train data/train.json --output-dir checkpoints/misinfo-deberta
+  python src/training/deberta_train.py --train data/train.json --output-dir checkpoints/misinfo-deberta
 """
 
 from __future__ import annotations
