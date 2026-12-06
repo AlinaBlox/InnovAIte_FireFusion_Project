@@ -118,7 +118,7 @@ Misinformation detection model definitions using transformer-based NLP.
 
 | Script | Purpose |
 |---|---|
-| `deberta.py` | DeBERTa-based sequence classifier for binary misinformation detection. Provides `classify_text()` (used by the inference layer) and `load_classifier_from_checkpoint()` (used by `model_loader.py`). Also defines `DebertaMisinfoTrainConfig` with default hyperparameters. |
+| `deberta.py` | Defines the DeBERTa models for binary and multitask misinformation classification. Includes `classify_text()` for binary predictions, `MultiTaskDeberta` and `classify_multitask()` for misinformation, urgency, and humanitarian predictions, along with checkpoint loading and saving utilities. |
 | `llm_client.py` | Client for calling external LLM APIs (OpenAI / Google Gemini) to support narrative analysis and alternative misinformation detection approaches. |
 
 ### `src/training/`
