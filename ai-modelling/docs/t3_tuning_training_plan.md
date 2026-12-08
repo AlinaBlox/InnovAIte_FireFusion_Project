@@ -6,12 +6,22 @@
 
 We have a total of 200 GPU hours on an NVIDIA L4 (24 GB VRAM, a Google Cloud g2 machine) for tuning and training for the bushfire forecasting stream.
 
+| Step | GPU hours |
+| --- | --- |
+| L4 timing trials | ~5 |
+| Loss comparison | ~6 |
+| Tuning (4 variants × 10 trials × ~2 h) | ~80 |
+| Final training on 10 years (4 variants, est.) | ~60 |
+| Contingency (reruns, crashes, mainly BiConvLSTM) | 25 |
+| Spare (e.g. more trials) | ~24 |
+| **Total** | **200** |
+
 **1. Update script**
 
 **src/training/tune_convlstm.py**
 
 - *Score*: maximise val PR-AUC (no more Tversky loss as the score) - Tversky's alpha itself gets tuned so it would be misleading to use this (beta is 1-alpha). It also makes the 3 losses comparable: their loss values are on different scales, so they can only be compared on a shared metric like PR-AUC.
-- *Epochs*: up to 40 per trial, patience 10, no pruning before epoch 25, so trials get past the "predict nothing" plateau - because only 0.01% of cells are burning, the model first learns to predict "no fire" everywhere, and the loss stays stuck near 0.999 for many epochs before it starts learning.
+- *Epochs*: up to 40 per trial, patience 10, no pruning before epoch 25, so trials get past the "predict nothing" plateau - because only 0.01% of cells are burning, the model first learns to predict "no fire" everywhere, and the loss stays stuck near 0.999 for many epochs before it starts learning. Val PR-AUC is calculated every epoch and used for pruning (reported via `trial.report()`, with `MedianPruner(n_warmup_steps=25)`), for patience and for choosing the best epoch, so everything matches the score.
   - This happened in Run 6: it sat at 0.999 for about 20 epochs, then broke out and dropped to 0.32
   - Currently each trial stops after at most 15 epochs, or earlier if nothing improves for 5, which is often before the model has started learning.
 - Add a way to *choose which model variant* to tune, at the moment M1 baseline is hardcoded (attention="none", use_bilstm=False, use_biconvlstm=False)
@@ -19,40 +29,11 @@ We have a total of 200 GPU hours on an NVIDIA L4 (24 GB VRAM, a Google Cloud g2 
 - *Sampler*: use optuna.samplers.TPESampler(n_startup_trials=5, seed=42). Optuna's default picks the first 10 trials at random, so with only 10–13 trials it would barely learn from results. 5 random trials, then the rest guided by results, at 10 or 13 trials alike. The seed makes trial choices repeatable.
 - *Record F2 per trial:* store each trial's val F2 at its best threshold (find_best_threshold in metrics.py), so trials can be compared against the persistence bar.
 
-**2. Add function for persistence**
+**2. Persistence baseline**
 
 **(src\evaluation\metrics.py)**
 
-```python
-def persistence_predictions(label_grid, input_steps, horizon=1):
-    """
-    Persistence baseline: predict that a cell burning at the last input
-    timestep is still burning at each target timestep.
-
-    Windows match GriddedTimeSeriesDataset, so the baseline is scored on
-    exactly the same targets as the model.
-
-    Inputs:
-        label_grid (np.ndarray): [n_timesteps, height, width, 1] binary labels
-        input_steps (int): number of input timesteps per window
-        horizon (int): number of target timesteps
-
-    Outputs:
-        tuple: (y_true, y_pred), both [n_samples, horizon, height, width, 1]
-    """
-    n_samples = label_grid.shape[0] - input_steps - horizon + 1
-    if n_samples <= 0:
-        raise ValueError("Not enough timesteps for this input_steps/horizon.")
-
-    y_true = np.stack([
-        label_grid[i + input_steps : i + input_steps + horizon]
-        for i in range(n_samples)
-    ])
-    last_seen = np.stack([label_grid[i + input_steps - 1] for i in range(n_samples)])
-    y_pred = np.repeat(last_seen[:, None], horizon, axis=1).astype(np.float32)
-
-    return y_true, y_pred
-```
+The persistence baseline is implemented as `persistence_predictions()` in `src/evaluation/metrics.py`, with unit tests in `tests/test_persistence_baseline.py`. It predicts that a cell burning at the last input timestep is still burning at the next timestep, using the same windows as the model.
 
 **Then we score it on the validation data and use its F2 as the bar to beat** (its PR-AUC isn't meaningful, since persistence only predicts 0 or 1):
 
