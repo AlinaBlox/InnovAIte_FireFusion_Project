@@ -22,8 +22,9 @@ detection with a time arrives that matches such a row on location, date,
 confidence and source, they are treated as the same observation:
 
 1. The blank row gets the earliest matching incoming time filled in, with
-   the rating from that same input row. It keeps its event_id, so anything
-   that refers to it is unaffected.
+   the rating from that same input row (the incoming rating wins over one
+   already stored, so load order doesn't change the result). It keeps its
+   event_id, so anything that refers to it is unaffected.
 2. Other incoming times for that spot and day are added as new detections.
 3. A detection with a blank time is never added if that observation is
    already stored, with or without a time.
@@ -199,7 +200,7 @@ WITH incoming AS (
 )
 UPDATE {TABLE} t
 SET event_time_utc = s.event_time_utc,
-    confidence_rating = COALESCE(t.confidence_rating, s.confidence_rating)
+    confidence_rating = COALESCE(s.confidence_rating, t.confidence_rating)
 FROM incoming s
 WHERE t.event_time_utc IS NULL
   AND {_same('t', 's')}

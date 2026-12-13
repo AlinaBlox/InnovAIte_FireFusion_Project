@@ -246,3 +246,26 @@ def test_removing_exact_duplicate_keeps_its_weather_link(engine):
     assert len(out) == 1
     assert out.event_id.iloc[0] == 1
     assert out.weather_id.iloc[0] == 81
+
+
+ORDER_CASE_BLANK = [det(-37.5, 145.2, "2020-01-04", None, rating="60")]
+ORDER_CASE_TIMED = [
+    det(-37.5, 145.2, "2020-01-04", "03:45", rating="n"),
+    det(-37.5, 145.2, "2020-01-04", "15:30", rating="60"),
+]
+
+
+def ratings_by_time(engine):
+    out = detail(engine)
+    return list(zip(out.event_time_utc.dt.strftime("%H:%M"), out.confidence_rating))
+
+
+@pytest.mark.parametrize("blank_first", [True, False])
+def test_rating_does_not_depend_on_load_order(engine, blank_first):
+    """Stefan's fifth-review case: an untimed row that already has a rating."""
+    batches = [ORDER_CASE_BLANK, ORDER_CASE_TIMED] if blank_first else [ORDER_CASE_TIMED, ORDER_CASE_BLANK]
+    for batch in batches:
+        load(engine, batch, HIST)
+    load(engine, ORDER_CASE_TIMED, HIST)  # replaying the timed rows changes nothing
+
+    assert ratings_by_time(engine) == [("03:45", "n"), ("15:30", "60")]
