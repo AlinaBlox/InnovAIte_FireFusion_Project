@@ -110,6 +110,60 @@ def test_load_refuses_without_password(files, monkeypatch, caplog):
     assert "SUPABASE_PASSWORD" in caplog.text
 
 
+@pytest.fixture
+def gap_years(tmp_path):
+    """2018 and 2022 files, where only part of the year is missing."""
+    write(tmp_path, "viirs-snpp_2018_Australia.csv", VIIRS_HEADER, [
+        "-37.1,145.1,340.0,0.5,0.5,2018-03-10,0300,N,VIIRS,n,2,300.0,5.0,D,0",
+        "-37.2,145.2,340.0,0.5,0.5,2018-06-30,2359,N,VIIRS,n,2,300.0,5.0,N,2",   # static source
+        "-37.3,145.3,340.0,0.5,0.5,2018-07-01,0000,N,VIIRS,n,2,300.0,5.0,N,0",   # already covered
+    ])
+    write(tmp_path, "viirs-snpp_2022_Australia.csv", VIIRS_HEADER, [
+        "-37.4,145.4,340.0,0.5,0.5,2022-07-31,0300,N,VIIRS,n,2,300.0,5.0,D,0",   # already covered
+        "-37.5,145.5,340.0,0.5,0.5,2022-08-01,0000,N,VIIRS,h,2,300.0,5.0,N,0",
+    ])
+    return tmp_path
+
+
+def test_type_is_kept_and_counted(gap_years):
+    df = read(gap_years)
+    assert df["type"].tolist().count(2) == 1
+    types = backfill.summarise_types(df).set_index("type")
+    assert types.loc[0, "detections"] == 4
+    assert types.loc[2, "meaning"] == "other static land source"
+
+
+def test_date_range_keeps_only_the_gap(gap_years):
+    from datetime import date
+
+    df = read(gap_years)
+    early = backfill.apply_filters(df[df["acq_date"] < date(2019, 1, 1)], end=date(2018, 6, 30))
+    late = backfill.apply_filters(df[df["acq_date"] > date(2019, 1, 1)], start=date(2022, 8, 1))
+    assert [str(d) for d in early["acq_date"]] == ["2018-03-10", "2018-06-30"]
+    assert [str(d) for d in late["acq_date"]] == ["2022-08-01"]
+
+
+def test_exclude_types(gap_years):
+    df = backfill.apply_filters(read(gap_years), exclude_types=[2])
+    assert 2 not in df["type"].tolist()
+    assert len(df) == 4
+
+
+def test_nothing_left_after_filtering_does_not_crash(gap_years, monkeypatch, capsys):
+    """Stefan's review: an empty result used to raise IndexError in load()."""
+    from datetime import date
+
+    empty = backfill.apply_filters(read(gap_years), start=date(2030, 1, 1))
+    assert empty.empty
+    assert backfill.load(empty, connection=None) == 0
+
+    monkeypatch.setattr(backfill.live, "load_victoria_boundary", lambda: BOUNDARY)
+    monkeypatch.setenv("SUPABASE_PASSWORD", "unused")
+    args = ["--input-dir", str(gap_years), "--start", "2030-01-01", "--load"]
+    assert backfill.main(args) == 0
+    assert "No detections left" in capsys.readouterr().out
+
+
 DB_URL = os.environ.get("FIRMS_BACKFILL_TEST_DB")
 
 

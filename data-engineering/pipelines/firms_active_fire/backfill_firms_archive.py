@@ -34,6 +34,23 @@ time into Time_Registry, raw coordinates kept, and the same unique key
 MODIS files have `brightness` / `bright_t31` instead of `bright_ti4` /
 `bright_ti5`; they are stored in brightness_ti4 / brightness_ti5.
 
+Date range
+----------
+The existing processed files cover July 2018 to July 2022, so part of 2018
+and 2022 is missing too. Use --start / --end (inclusive) to load only the
+gap from those yearly files, e.g.
+
+    --years 2018 --end 2018-06-30
+    --years 2022 --start 2022-08-01
+
+Detection type
+--------------
+FIRMS marks each detection with a `type`: 0 vegetation fire, 1 active
+volcano, 2 other static land source (e.g. industry), 3 offshore. The summary
+prints the count of each. Fire_Incident_Record has no column for it yet, so
+use --exclude-types to leave some out (e.g. --exclude-types 2) until
+Forecasting decides how they want them handled.
+
 Usage
 -----
 Dry run (default): reads the files, prints detections per year and
@@ -86,8 +103,10 @@ KEY = ["latitude", "longitude", "acq_date", "acq_time", "satellite"]
 COLUMNS = [
     "latitude", "longitude", "bright_ti4", "bright_ti5", "scan", "track",
     "acq_date", "acq_time", "satellite", "instrument", "confidence",
-    "version", "frp", "daynight", "product",
+    "version", "frp", "daynight", "type", "product",
 ]
+
+TYPE_NAMES = {0: "vegetation fire", 1: "active volcano", 2: "other static land source", 3: "offshore"}
 
 
 def find_files(input_dir, years=None):
@@ -132,6 +151,7 @@ def clean(df):
     df["acq_time"] = df["acq_time"].astype(str).str.strip().str.zfill(4)
     for col in ["bright_ti4", "bright_ti5", "scan", "track", "frp"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["type"] = pd.to_numeric(df["type"], errors="coerce").astype("Int64")
 
     valid_time = df["acq_time"].str.fullmatch(r"\d{4}")
     hh = pd.to_numeric(df["acq_time"].str[:2], errors="coerce")
@@ -168,6 +188,20 @@ def inside_victoria(df, boundary):
     return df[inside].copy()
 
 
+def apply_filters(df, start=None, end=None, exclude_types=None):
+    """Keep acq_date within [start, end] and drop the given FIRMS types."""
+    keep = pd.Series(True, index=df.index)
+    if start is not None:
+        keep &= df["acq_date"] >= start
+    if end is not None:
+        keep &= df["acq_date"] <= end
+    if exclude_types:
+        keep &= ~df["type"].isin(list(exclude_types))
+    if not keep.all():
+        log.info(f"Filters left {int(keep.sum())} of {len(df)} detections")
+    return df[keep].reset_index(drop=True)
+
+
 def read_all(files, boundary):
     """Read, filter to Victoria and clean every file."""
     frames = []
@@ -195,6 +229,18 @@ def summarise(df):
     return table
 
 
+def summarise_types(df):
+    """Detections per FIRMS type (vegetation fire, static source, ...)."""
+    if df.empty:
+        return pd.DataFrame()
+    counts = df["type"].value_counts(dropna=False).sort_index()
+    return pd.DataFrame({
+        "type": counts.index,
+        "meaning": [TYPE_NAMES.get(t, "unknown") if pd.notna(t) else "missing" for t in counts.index],
+        "detections": counts.values,
+    })
+
+
 def add_grid(df):
     """Snap to the live grid and tag the region, as extract_firms.py does."""
     df = df.copy()
@@ -220,6 +266,10 @@ def load(df, connection, page_size=5000):
     live loader, so re-running is safe. Returns the number of new records.
     """
     from psycopg2.extras import execute_values
+
+    if df.empty:
+        log.info("No detections to load")
+        return 0
 
     df = add_grid(df)
     cur = connection.cursor()
@@ -301,6 +351,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input-dir", required=True, help="Folder with the FIRMS yearly CSVs")
     parser.add_argument("--years", type=int, nargs="*", help="Only these years (default: all files)")
+    parser.add_argument("--start", type=pd.Timestamp, help="Only detections on or after this date (YYYY-MM-DD)")
+    parser.add_argument("--end", type=pd.Timestamp, help="Only detections on or before this date (YYYY-MM-DD)")
+    parser.add_argument("--exclude-types", type=int, nargs="*", choices=sorted(TYPE_NAMES),
+                        help="FIRMS types to leave out, e.g. 2 for static land sources")
     parser.add_argument("--summary-csv", help="Also save the per-year counts to this CSV")
     parser.add_argument("--load", action="store_true", help="Write to the database (default: dry run)")
     args = parser.parse_args(argv)
@@ -313,9 +367,21 @@ def main(argv=None):
         return 1
 
     df = read_all(files, live.load_victoria_boundary())
+    df = apply_filters(
+        df,
+        start=args.start.date() if args.start is not None else None,
+        end=args.end.date() if args.end is not None else None,
+        exclude_types=args.exclude_types,
+    )
+    if df.empty:
+        print("\nNo detections left after filtering, nothing to load.")
+        return 0
+
     table = summarise(df)
     print("\nDetections in Victoria per year and satellite:\n")
     print(table.to_string())
+    print("\nDetections by FIRMS type:\n")
+    print(summarise_types(df).to_string(index=False))
     if args.summary_csv:
         table.to_csv(args.summary_csv)
 
