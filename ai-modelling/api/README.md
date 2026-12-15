@@ -308,7 +308,7 @@ Predict fire-occurrence probability per grid cell for the next timestep (`horizo
 | 6 | `era5land_skin_temperature_c` | °C | yes |
 | 7 | `is_burning` | binary `0.0` / `1.0` | **no** |
 
-Channels 0–6 are ERA5 weather and are standardised by the bundled `StandardScaler`
+Channels 0–6 are ERA5 weather and are standardised by the bundled JSON `PortableScaler`
 (`n_features_in_ = 7`). Channel 7 is passed through **unscaled** —
 `_apply_scaler()` deliberately scales the weather channels only.
 
@@ -337,7 +337,7 @@ Rules for callers:
 
 ### Deployed checkpoint parameters
 
-Read from `convlstm_scaler.pkl` / `convlstm_forecaster.pth`. Callers should read these from the
+Read from `convlstm_scaler.json` / `convlstm_forecaster.pth`. Callers should read these from the
 `/predict/models` metadata rather than hard-coding them.
 
 | Parameter | Value |

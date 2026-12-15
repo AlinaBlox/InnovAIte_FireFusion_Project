@@ -10,7 +10,6 @@ probability that each cell is burning at the next timestep.
 """
 
 import os
-import joblib
 import copy
 import numpy as np
 import pandas as pd
@@ -20,12 +19,13 @@ from torch import nn
 from torch.utils.data import Dataset, DataLoader
 from sklearn.preprocessing import StandardScaler
 from ..models.bushfire.ts_convlstm_forecaster import ForecasterConfig, MultivariateTSForecaster
+from ..models.bushfire.scaler_bundle import save_scaler_bundle
 from ..evaluation.metrics import compute_metrics, find_best_threshold, format_metrics, flatten_valid
 
 # Paths
 DATA_PATH = "src/data/bushfire/forecaster_test_data.csv"
 MODEL_SAVE_PATH = "src/models/bushfire/checkpoints/convlstm_forecaster.pth"
-SCALER_SAVE_PATH = "src/models/bushfire/checkpoints/convlstm_scaler.pkl"
+SCALER_SAVE_PATH = "src/models/bushfire/checkpoints/convlstm_scaler.json"
 
 LABEL_PATH = "src/data/bushfire/historic_fire/unified_fire_data/satellite_detections_within_fires.csv"
 LABEL_CACHE = "src/data/bushfire/label_grid_cache.npy"
@@ -736,25 +736,23 @@ def main():
     
     model.save(MODEL_SAVE_PATH)
     
-    joblib.dump(
+    save_scaler_bundle(
+        SCALER_SAVE_PATH,
+        scaler,
         {
-            "scaler": scaler,
-            # Key name changed to "weather_features" as the inference module 
-            # reads bundle.metadata["weather_features"] to validate the incoming feature count
             "weather_features": FEATURES,
             "fire_input_channels": ["is_burning"],
             "input_channel_order": FEATURES + ["is_burning"],
             "input_steps": INPUT_STEPS,
             "horizon": HORIZON,
-            "grid_shape": (grid_height, grid_width),
-            "fire_threshold": best_threshold,
+            "grid_shape": [int(grid_height), int(grid_width)],
+            "fire_threshold": float(best_threshold),
         },
-        SCALER_SAVE_PATH
     )
-    
-    print(f"Saved model: src/models/bushfire/checkpoints/convlstm_forecaster.pth")
-    print(f"Saved scaler: src/models/bushfire/checkpoints/convlstm_scaler.pkl")
-    
+
+    print(f"Saved model: {MODEL_SAVE_PATH}")
+    print(f"Saved scaler: {SCALER_SAVE_PATH}")
+
     print("TRAINING COMPLETE")
 
 if __name__ == "__main__":

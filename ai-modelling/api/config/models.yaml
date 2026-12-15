@@ -1,15 +1,16 @@
+
 # Model registry for the ai-modelling API.
 # Paths are relative to the ai-modelling project root unless absolute.
-#
+
 # domain:
-#   misinformation — social post / claim classifiers
-#   bushfire       — fire-risk, forecasting, etc. (extend loader kinds when ready)
-#
+#   misinformation - social post / claim classifiers
+#   bushfire       - fire-risk forecasting
+
 # kind (loader dispatch):
-#   deberta_sequence_binary — HF sequence classification checkpoint (misinformation)
-#   deberta_multitask       — shared DeBERTa encoder with per-task heads (misinfo/urgency/humanitarian);
-#                             requires model.pt + tasks.json in the checkpoint dir
-#   placeholder             — reserved; skipped at load time
+#   deberta_sequence_binary - HF sequence classification checkpoint
+#   deberta_multitask       - shared DeBERTa encoder with multiple heads
+#   placeholder             - reserved; skipped at load time
+#   bushfire_forecaster     - ConvLSTM forecasting checkpoint
 
 defaults:
   enabled_by_default: true
@@ -26,4 +27,4 @@ models:
     kind: bushfire_forecaster
     enabled: true
     checkpoint: src/models/bushfire/checkpoints/convlstm_forecaster.pth
-    scaler_checkpoint: src/models/bushfire/checkpoints/convlstm_scaler.pkl
+    scaler_checkpoint: src/models/bushfire/checkpoints/convlstm_scaler.json

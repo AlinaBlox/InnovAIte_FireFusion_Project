@@ -1,10 +1,10 @@
 """
-Load Hugging Face checkpoints declared in ``api/config/models.yaml``.
+Load model checkpoints declared in ``api/config/models.yaml``.
 
-Extend ``_load_one`` when adding new ``kind`` values (e.g. bushfire torch checkpoints).
+Extend ``_load_one`` when adding new model kinds.
 """
+
 import json
-import joblib
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,7 +12,6 @@ from typing import Any
 
 import torch
 import yaml
-from api.schemas.bushfire import DEFAULT_FEATURE_NAMES
 
 _API_DIR = Path(__file__).resolve().parent
 _AI_MODELLING_ROOT = _API_DIR.parent
@@ -39,8 +38,8 @@ class LoadedModel:
     device: torch.device
     max_len: int
     checkpoint_path: Path
-    scaler: Any = None  # For bushfire
-    metadata: dict | None = None  # For bushfire config
+    scaler: Any = None
+    metadata: dict | None = None
 
 
 _REGISTRY: dict[str, LoadedModel] = {}
@@ -56,9 +55,13 @@ def _resolve_checkpoint(path_value: str | None) -> Path | None:
     return (_AI_MODELLING_ROOT / p).resolve()
 
 
-def _load_deberta_multitask(model_id: str, domain: str, ckpt: Path) -> LoadedModel:
+def _load_deberta_multitask(
+    model_id: str, domain: str, ckpt: Path
+) -> LoadedModel:
     if not ckpt.is_dir():
-        raise FileNotFoundError(f"Checkpoint not found for '{model_id}': {ckpt}")
+        raise FileNotFoundError(
+            f"Checkpoint not found for '{model_id}': {ckpt}"
+        )
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tokenizer, model, max_len = load_multitask_from_checkpoint(ckpt, device=device)
     model.eval()
@@ -74,18 +77,26 @@ def _load_deberta_multitask(model_id: str, domain: str, ckpt: Path) -> LoadedMod
     )
 
 
-def _load_deberta_sequence_binary(model_id: str, domain: str, ckpt: Path) -> LoadedModel:
+def _load_deberta_sequence_binary(
+    model_id: str, domain: str, ckpt: Path
+) -> LoadedModel:
     if not ckpt.is_dir():
-        raise FileNotFoundError(f"Checkpoint not found for '{model_id}': {ckpt}")
+        raise FileNotFoundError(
+            f"Checkpoint not found for '{model_id}': {ckpt}"
+        )
     tokenizer, model = load_classifier_from_checkpoint(ckpt)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device)
+
     meta_path = ckpt / "training_meta.json"
     if meta_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        max_len = int(meta.get("max_len", DebertaMisinfoTrainConfig.max_len))
+        max_len = int(
+            meta.get("max_len", DebertaMisinfoTrainConfig.max_len)
+        )
     else:
         max_len = DebertaMisinfoTrainConfig.max_len
+
     return LoadedModel(
         model_id=model_id,
         domain=domain,
@@ -113,23 +124,33 @@ def _load_one(entry: dict[str, Any]) -> LoadedModel | None:
     if kind == "deberta_sequence_binary":
         ckpt = _resolve_checkpoint(entry.get("checkpoint"))
         if ckpt is None:
-            raise ValueError(f"model '{model_id}': deberta_sequence_binary requires checkpoint")
+            raise ValueError(
+                f"model '{model_id}': deberta_sequence_binary requires checkpoint"
+            )
         return _load_deberta_sequence_binary(model_id, domain, ckpt)
 
     if kind == "deberta_multitask":
         ckpt = _resolve_checkpoint(entry.get("checkpoint"))
         if ckpt is None:
-            raise ValueError(f"model '{model_id}': deberta_multitask requires checkpoint")
+            raise ValueError(
+                f"model '{model_id}': deberta_multitask requires checkpoint"
+            )
         return _load_deberta_multitask(model_id, domain, ckpt)
-    
+
     if kind == "bushfire_forecaster":
         ckpt = _resolve_checkpoint(entry.get("checkpoint"))
         if ckpt is None:
-            raise ValueError(f"model '{model_id}': bushfire_forecaster requires checkpoint")
+            raise ValueError(
+                f"model '{model_id}': bushfire_forecaster requires checkpoint"
+            )
         scaler_ckpt = _resolve_checkpoint(entry.get("scaler_checkpoint"))
-        return _load_bushfire_forecaster(model_id, domain, ckpt, scaler_ckpt)
+        return _load_bushfire_forecaster(
+            model_id, domain, ckpt, scaler_ckpt
+        )
 
-    raise ValueError(f"model '{model_id}': unknown kind '{kind}'")
+    raise ValueError(
+        f"model '{model_id}': unknown kind '{kind}'"
+    )
 
 
 def load_models(config_path: Path | None = None) -> dict[str, LoadedModel]:
@@ -143,7 +164,9 @@ def load_models(config_path: Path | None = None) -> dict[str, LoadedModel]:
     cfg_path = config_path or (_API_DIR / "config" / "models.yaml")
     raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or "models" not in raw:
-        raise ValueError(f"{cfg_path} must be a mapping with a 'models' list")
+        raise ValueError(
+            f"{cfg_path} must be a mapping with a 'models' list"
+        )
 
     for entry in raw["models"]:
         if not isinstance(entry, dict):
@@ -161,49 +184,63 @@ def load_models(config_path: Path | None = None) -> dict[str, LoadedModel]:
     return _REGISTRY.copy()
 
 
-def _load_bushfire_forecaster(model_id: str, domain: str, ckpt: Path, scaler_path: Path | None = None) -> LoadedModel:
+def _load_bushfire_forecaster(
+    model_id: str,
+    domain: str,
+    ckpt: Path,
+    scaler_path: Path | None = None,
+) -> LoadedModel:
+    """Load the ConvLSTM model and its portable JSON scaler bundle."""
     if not ckpt.is_file():
-        raise FileNotFoundError(f"Forecaster checkpoint not found for '{model_id}': {ckpt}")
-    
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    
-    # Load forecaster checkpoint
-    from src.models.bushfire.ts_convlstm_forecaster import MultivariateTSForecaster
-    model = MultivariateTSForecaster.load(str(ckpt), map_location=str(device))
+        raise FileNotFoundError(
+            f"Forecaster checkpoint not found for '{model_id}': {ckpt}"
+        )
+
+    if scaler_path is None:
+        raise ValueError(
+            f"Model '{model_id}' requires a JSON scaler_checkpoint"
+        )
+
+    scaler_path = Path(scaler_path)
+    if not scaler_path.is_file():
+        raise FileNotFoundError(
+            f"Scaler bundle not found for '{model_id}': {scaler_path}"
+        )
+
+    if scaler_path.suffix.lower() != ".json":
+        raise ValueError(
+            f"Model '{model_id}' requires a JSON scaler bundle: {scaler_path}"
+        )
+
+    from src.models.bushfire.scaler_bundle import load_scaler_bundle
+
+    scaler_data = load_scaler_bundle(scaler_path)
+    scaler = scaler_data["scaler"]
+
+    metadata = {
+        "weather_features": scaler_data["weather_features"],
+        "fire_input_channels": scaler_data["fire_input_channels"],
+        "input_channel_order": scaler_data["input_channel_order"],
+        "input_steps": scaler_data["input_steps"],
+        "horizon": scaler_data["horizon"],
+        "grid_shape": tuple(scaler_data["grid_shape"]),
+        "fire_threshold": scaler_data["fire_threshold"],
+    }
+
+    device = torch.device(
+        "cuda" if torch.cuda.is_available() else "cpu"
+    )
+
+    from src.models.bushfire.ts_convlstm_forecaster import (
+        MultivariateTSForecaster,
+    )
+
+    model = MultivariateTSForecaster.load(
+        str(ckpt), map_location=str(device)
+    )
     model.to(device)
     model.eval()
-    
-    # Load scaler if provided
-    scaler = None
-    scaler_data = None
-    if scaler_path:
-        scaler_path = Path(scaler_path)
-        if scaler_path.is_file():
-            scaler_data = joblib.load(scaler_path)
-            if isinstance(scaler_data, dict):
-                scaler = scaler_data.get("scaler", scaler_data)
-            else:
-                scaler = scaler_data
-    
-    # Extract metadata from scaler or set defaults
-    metadata = {}
-    if scaler_data and isinstance(scaler_data, dict):
-        metadata = {
-            "weather_features": scaler_data.get("weather_features", DEFAULT_FEATURE_NAMES),
-            "input_steps": scaler_data.get("input_steps", 30),
-            "horizon": scaler_data.get("horizon", 1),
-            "grid_shape": scaler_data.get("grid_shape"),
-            "fire_threshold": scaler_data.get("fire_threshold", 0.5),
-        }
-    else:
-        metadata = {
-            "features": DEFAULT_FEATURE_NAMES,
-            "input_steps": 30,
-            "horizon": 1,
-            "grid_shape": None,
-            "fire_threshold": 0.5,
-        }
-    
+
     return LoadedModel(
         model_id=model_id,
         domain=domain,
@@ -220,7 +257,9 @@ def _load_bushfire_forecaster(model_id: str, domain: str, ckpt: Path, scaler_pat
 
 def get_model(model_id: str) -> LoadedModel:
     if model_id not in _REGISTRY:
-        raise KeyError(f"unknown model_id={model_id!r}; loaded: {list(_REGISTRY.keys())}")
+        raise KeyError(
+            f"unknown model_id={model_id!r}; loaded: {list(_REGISTRY.keys())}"
+        )
     return _REGISTRY[model_id]
 
 
@@ -234,7 +273,9 @@ def list_models(*, domain: str | None = None) -> list[LoadedModel]:
 def default_model_id_for_domain(domain: str) -> str:
     models = list_models(domain=domain)
     if not models:
-        raise RuntimeError(f"no loaded models for domain={domain!r}")
+        raise RuntimeError(
+            f"no loaded models for domain={domain!r}"
+        )
     return models[0].model_id
 
 

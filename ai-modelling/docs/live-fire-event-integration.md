@@ -23,7 +23,7 @@ source.
 | Source | Proof |
 |---|---|
 | `convlstm_forecaster.pth` | `ForecasterConfig(input_channels=8, ...)`; `convlstm1.conv.weight` is `(128, 40, 3, 3)` where `40 = 8 + hidden_size_1(32)` |
-| `convlstm_scaler.pkl` | `input_channel_order` = 7 ERA5 + `is_burning`; `fire_input_channels: ['is_burning']`; scaler `n_features_in_ = 7` (weather only) |
+| `convlstm_scaler.json` | `input_channel_order` = 7 ERA5 + `is_burning`; `fire_input_channels: ['is_burning']`; scaler `n_features_in_ = 7` (weather only) |
 | `ts_convlstm_forecaster_train.py` | `np.concatenate([train_scaled, train_labels], axis=-1)`; `input_channels = n_features + 1` |
 | `api/inference/bushfire_forecaster.py` | Prefers `input_channel_order` over `DEFAULT_FEATURE_NAMES`; `_apply_scaler(..., n_weather)` scales the first 7 only |
 
