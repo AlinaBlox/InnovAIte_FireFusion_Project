@@ -4,25 +4,28 @@ from fastapi import FastAPI, HTTPException
 from prometheus_fastapi_instrumentator import Instrumentator
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config.config import environment
 from app.routers import forecast, hello, misinformation_controller
 from .internal.services.forecast_service import ForecastService
 from .internal.services.messaging_service import MessagingService
+from shared.tracing import setup_tracing
+from .internal.repositories.database import open_pool, close_pool
 
 
 @asynccontextmanager
 async def init_lifespan_objects(app: FastAPI):
-    # Kubernetes readiness must remain false until the application's
-    # required startup dependencies have been successfully initialised.
     app.state.ready = False
+    messaging_service = None
 
-    # Initialise the messaging connection and forecasting service used
-    # by the FireFusion API during its application lifecycle.
-    messaging_service = await MessagingService.create()
-    forecast_service = ForecastService()
+    # Open the shared database connection pool.
+    await open_pool()
 
     try:
-        # Start consuming model prediction messages before marking the
-        # application as ready to receive Kubernetes-managed traffic.
+        # Initialise messaging and forecasting services.
+        messaging_service = await MessagingService.create()
+        forecast_service = ForecastService()
+
+        # Start consuming model prediction messages.
         await messaging_service.consume_predictions(
             forecast_service.on_prediction_message
         )
@@ -31,10 +34,15 @@ async def init_lifespan_objects(app: FastAPI):
         yield
 
     finally:
-        # Remove the pod from ready service endpoints during shutdown
-        # and cleanly close the messaging connection.
+        # Mark the application as not ready during shutdown.
         app.state.ready = False
-        await messaging_service.close()
+
+        # Close messaging and database connections.
+        try:
+            if messaging_service is not None:
+                await messaging_service.close()
+        finally:
+            await close_pool()
 
 
 app = FastAPI(
