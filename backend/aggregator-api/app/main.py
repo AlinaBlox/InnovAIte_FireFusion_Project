@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from app.routers import hello
+from app.routers import hello, fire_data
 from .internal.services.sql_event_listener import sql_event_listener
 from .internal.services.aggregator_service import AggregatorService
 from .internal.services.messaging_service import MessagingService
@@ -99,3 +99,4 @@ async def ready():
 
 # Register the existing Aggregator API application routes.
 app.include_router(hello.router)
+app.include_router(fire_data.router)
