@@ -254,3 +254,50 @@ async def test_broadcast_payload_carries_live_meta(service):
     assert broadcast_payload["meta"]["status"] == "live"
     assert broadcast_payload["meta"]["age_seconds"] == 0
     assert "generated_at" in broadcast_payload["meta"]
+
+
+@pytest.mark.parametrize(
+    ("age_seconds", "expected_status"),
+    [
+        (43200, "live"),
+        (46799, "live"),
+        (46800, "live"),
+        (46801, "stale"),
+        (50400, "stale"),
+    ],
+)
+def test_confirmed_forecast_staleness_boundary(
+    forecast_module, monkeypatch, age_seconds, expected_status
+):
+    """Verify freshness classification around the confirmed 13-hour threshold."""
+    fixed_now = datetime(2026, 12, 5, 12, 0, 0, tzinfo=timezone.utc)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now if tz is None else fixed_now.astimezone(tz)
+
+    monkeypatch.setattr(forecast_module, "datetime", FixedDateTime)
+    monkeypatch.setattr(
+        forecast_module.environment,
+        "forecast_stale_after_seconds",
+        46800,
+    )
+
+    generated_at = fixed_now - timedelta(seconds=age_seconds)
+    meta = forecast_module._classify_freshness(generated_at.isoformat())
+
+    assert meta.status.value == expected_status
+    assert meta.age_seconds == age_seconds
+    assert meta.stale_after_seconds == 46800
+
+
+def test_default_forecast_staleness_threshold(forecast_module):
+    """Ensure the configured default matches the confirmed 13-hour window."""
+    environment_class = type(forecast_module.environment)
+
+    assert (
+        environment_class.model_fields[
+            "forecast_stale_after_seconds"
+        ].default == 46800
+    )

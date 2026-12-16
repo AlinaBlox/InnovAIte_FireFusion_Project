@@ -172,7 +172,7 @@ MODEL_URL=http://localhost:8081
 AGGREGATOR_URL=http://localhost:8082
 CACHE_URL=redis://localhost:6379/0
 API_KEY=secret_key
-FORECAST_STALE_AFTER_SECONDS=900
+FORECAST_STALE_AFTER_SECONDS=46800
 ```
 
 Override any value that differs in the final merged stack.
@@ -185,7 +185,7 @@ $env:MODEL_URL="http://localhost:8081"
 $env:AGGREGATOR_URL="http://localhost:8082"
 $env:CACHE_URL="redis://localhost:6379/0"
 $env:API_KEY="secret_key"
-$env:FORECAST_STALE_AFTER_SECONDS="900"
+$env:FORECAST_STALE_AFTER_SECONDS="46800"
 ```
 
 ## 4. Run the full suite
@@ -282,7 +282,7 @@ After the PRs merge, update only assumptions that genuinely changed by team deci
 - final WebSocket route
 - API key
 - Redis service name
-- agreed `FORECAST_STALE_AFTER_SECONDS`
+- confirmed `FORECAST_STALE_AFTER_SECONDS` default of 46800 seconds (13 hours)
 
 ---
 

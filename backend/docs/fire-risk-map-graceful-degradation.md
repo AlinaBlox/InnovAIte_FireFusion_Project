@@ -67,9 +67,9 @@ or the WebSocket broadcast produce a response; a client that only reads
   "meta": {
     "status": "stale",
     "generated_at": "2026-09-13T02:10:04.512983+00:00",
-    "age_seconds": 1834,
-    "stale_after_seconds": 900,
-    "message": "This forecast is 1834s old and the prediction source has stopped updating. The map still shows the last known risk picture."
+    "age_seconds": 48600,
+    "stale_after_seconds": 46800,
+    "message": "This forecast is 48600s old and the prediction source has stopped updating. The map still shows the last known risk picture."
   }
 }
 ```
@@ -107,12 +107,16 @@ push and REST paths.
 ## Configuration
 
 `forecast_stale_after_seconds` in `firefusion-api/app/config/config.py`
-(default `900`, i.e. 15 minutes) is the freshness window a served forecast is
-classified against. Set via the `FORECAST_STALE_AFTER_SECONDS` environment
-variable in any environment where the default doesn't fit. It should be set
-to match the AI Modelling prediction cadence once that cadence is confirmed —
-900s is a placeholder in the meantime, not a value confirmed with AI
-Modelling.
+(default `46800`, i.e. 13 hours) is the freshness window a served forecast is
+classified against. The default is based on the confirmed 12-hour Bushfire
+Forecasting prediction cadence with an additional 1-hour processing allowance.
+
+Forecasts with an age of up to and including 46800 seconds are classified
+as live. Forecasts older than this threshold are classified as stale but
+remain available on the Fire Risk Map.
+
+The threshold can be overridden using the `FORECAST_STALE_AFTER_SECONDS`
+environment variable when required.
 
 ## How this is implemented
 
@@ -162,3 +166,36 @@ a cache failure still raises rather than degrading. It also asserts
 `store_prediction()` writes `predictions:generated_at`, that the broadcast
 payload carries the same `meta` shape as the REST response, and that
 `meta` is omitted entirely (not sent as `null`) when unset.
+
+### Forecast staleness threshold validation
+
+The default freshness threshold is 46800 seconds (13 hours),
+based on the confirmed 12-hour prediction cadence and an
+additional 1-hour processing allowance.
+
+Automated tests verify the default configuration and the
+following forecast age boundaries:
+
+| Forecast age (seconds) | Expected status |
+|---|---|
+| 43200 | live |
+| 46799 | live |
+| 46800 | live |
+| 46801 | stale |
+| 50400 | stale |
+
+The boundary tests use a fixed UTC timestamp to ensure
+deterministic results without requiring running backend services.
+
+Run the targeted tests from the repository root:
+
+```bash
+python -m pytest backend/tests/test_graceful_degradation.py -v
+```
+
+With the local backend stack running, verify the configured
+threshold through the API integration tests:
+
+```bash
+python -m pytest backend/tests/integration/test_forecast_boundary.py -v
+```
