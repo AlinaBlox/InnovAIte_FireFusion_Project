@@ -133,9 +133,13 @@ jobs:
         run: |
           # Integration tests skip when a service is unreachable. A silent skip
           # would let broken integration work merge, so fail the job instead.
-          # An empty forecast is a valid contract response, so only an
-          # unreachable stack is treated as a failure here.
-          pytest backend/tests/test_fire_risk_map_contract.py -q -rs > contract.log 2>&1 || true
+          # An empty forecast is a valid contract response, but a failing
+          # test or an unreachable stack must still fail the job.
+          if ! pytest backend/tests/test_fire_risk_map_contract.py -q -rs > contract.log 2>&1; then
+            cat contract.log
+            echo "::error::Fire Risk Map contract tests failed."
+            exit 1
+          fi
           cat contract.log
           if grep -q "not reachable" contract.log; then
             echo "::error::Fire Risk Map contract tests skipped - the backend stack was not reachable."
@@ -186,7 +190,7 @@ jobs:
             dockerfile: ./backend/aggregator-api/Dockerfile
 
           - service: model-api
-            context: ./backend/model-api
+            context: ./backend
             dockerfile: ./backend/model-api/Dockerfile
 
     steps:
