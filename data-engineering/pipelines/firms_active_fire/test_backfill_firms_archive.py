@@ -53,13 +53,20 @@ def files(tmp_path):
 
 
 def read(folder, years=None):
-    return backfill.read_all(backfill.find_files(folder, years), BOUNDARY)
+    return backfill.read_all(backfill.find_files(folder, years, tuple(backfill.PRODUCTS)), BOUNDARY)
 
 
 def test_finds_only_firms_yearly_files(files):
-    names = [p.name for p, _ in backfill.find_files(files)]
+    everything = tuple(backfill.PRODUCTS)
+    names = [p.name for p, _ in backfill.find_files(files, products=everything)]
     assert names == ["modis_2016_Australia.csv", "viirs-jpss1_2024_Australia.csv", "viirs-snpp_2016_Australia.csv"]
-    assert [p.name for p, _ in backfill.find_files(files, {2024})] == ["viirs-jpss1_2024_Australia.csv"]
+    assert [p.name for p, _ in backfill.find_files(files, {2024}, everything)] == ["viirs-jpss1_2024_Australia.csv"]
+
+
+def test_default_is_modis_and_snpp_only(files):
+    """Agreed with Forecasting: no NOAA-20, so every year uses the same satellites."""
+    names = [p.name for p, _ in backfill.find_files(files)]
+    assert names == ["modis_2016_Australia.csv", "viirs-snpp_2016_Australia.csv"]
 
 
 def test_modis_brightness_maps_to_live_columns(files):
@@ -143,9 +150,9 @@ def test_date_range_keeps_only_the_gap(gap_years):
     assert [str(d) for d in late["acq_date"]] == ["2022-08-01"]
 
 
-def test_exclude_types(gap_years):
-    df = backfill.apply_filters(read(gap_years), exclude_types=[2])
-    assert 2 not in df["type"].tolist()
+def test_keep_vegetation_fires_only(gap_years):
+    df = backfill.apply_filters(read(gap_years), keep_types=backfill.DEFAULT_KEEP_TYPES)
+    assert set(df["type"]) == {0}
     assert len(df) == 4
 
 

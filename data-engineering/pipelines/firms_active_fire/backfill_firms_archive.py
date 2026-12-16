@@ -20,9 +20,11 @@ FIRMS Archive Download -> "Country Yearly Summary" CSVs for Australia
     viirs-snpp     N (Suomi NPP)          2012 -
     viirs-jpss1    N20 (NOAA-20)          Apr 2018 -
 
-Only these three products are used for every year (agreed with Bushfire
-Forecasting), so later years don't get extra detections from newer
-satellites. NOAA-21 rows are dropped if they ever appear.
+By default only MODIS and VIIRS S-NPP are loaded, for every year (agreed
+with Bushfire Forecasting and AI Modelling). NOAA-20 only starts in 2018 and
+nearly doubles the detections, so mixing it in would make later years look
+busier than earlier ones. NOAA-21 rows are always dropped. Use --products to
+change this.
 
 What it does
 ------------
@@ -46,10 +48,10 @@ gap from those yearly files, e.g.
 Detection type
 --------------
 FIRMS marks each detection with a `type`: 0 vegetation fire, 1 active
-volcano, 2 other static land source (e.g. industry), 3 offshore. The summary
-prints the count of each. Fire_Incident_Record has no column for it yet, so
-use --exclude-types to leave some out (e.g. --exclude-types 2) until
-Forecasting decides how they want them handled.
+volcano, 2 other static land source (e.g. industry), 3 offshore. By default
+only vegetation fires (type 0) are kept, as agreed with Bushfire Forecasting.
+Use --keep-types to change this. The summary prints the count of each type
+before filtering.
 
 Usage
 -----
@@ -108,9 +110,14 @@ COLUMNS = [
 
 TYPE_NAMES = {0: "vegetation fire", 1: "active volcano", 2: "other static land source", 3: "offshore"}
 
+# Agreed with Bushfire Forecasting / AI Modelling: same satellites every year,
+# vegetation fires only.
+DEFAULT_PRODUCTS = ("modis", "viirs-snpp")
+DEFAULT_KEEP_TYPES = (0,)
 
-def find_files(input_dir, years=None):
-    """Archive CSVs in input_dir, optionally limited to some years."""
+
+def find_files(input_dir, years=None, products=DEFAULT_PRODUCTS):
+    """Archive CSVs in input_dir for the chosen products, optionally limited to some years."""
     files = []
     for path in sorted(Path(input_dir).glob("*.csv")):
         match = FILE_PATTERN.match(path.name)
@@ -118,6 +125,9 @@ def find_files(input_dir, years=None):
             log.warning(f"Skipping {path.name}: not a FIRMS country yearly file")
             continue
         if years and int(match.group(2)) not in years:
+            continue
+        if match.group(1) not in products:
+            log.info(f"Skipping {path.name}: {match.group(1)} not in --products")
             continue
         files.append((path, match.group(1)))
     return files
@@ -188,15 +198,15 @@ def inside_victoria(df, boundary):
     return df[inside].copy()
 
 
-def apply_filters(df, start=None, end=None, exclude_types=None):
-    """Keep acq_date within [start, end] and drop the given FIRMS types."""
+def apply_filters(df, start=None, end=None, keep_types=None):
+    """Keep acq_date within [start, end] and only the given FIRMS types."""
     keep = pd.Series(True, index=df.index)
     if start is not None:
         keep &= df["acq_date"] >= start
     if end is not None:
         keep &= df["acq_date"] <= end
-    if exclude_types:
-        keep &= ~df["type"].isin(list(exclude_types))
+    if keep_types is not None:
+        keep &= df["type"].isin(list(keep_types))
     if not keep.all():
         log.info(f"Filters left {int(keep.sum())} of {len(df)} detections")
     return df[keep].reset_index(drop=True)
@@ -353,25 +363,30 @@ def main(argv=None):
     parser.add_argument("--years", type=int, nargs="*", help="Only these years (default: all files)")
     parser.add_argument("--start", type=pd.Timestamp, help="Only detections on or after this date (YYYY-MM-DD)")
     parser.add_argument("--end", type=pd.Timestamp, help="Only detections on or before this date (YYYY-MM-DD)")
-    parser.add_argument("--exclude-types", type=int, nargs="*", choices=sorted(TYPE_NAMES),
-                        help="FIRMS types to leave out, e.g. 2 for static land sources")
+    parser.add_argument("--products", nargs="+", choices=sorted(PRODUCTS), default=list(DEFAULT_PRODUCTS),
+                        help="Satellite products to load (default: modis viirs-snpp)")
+    parser.add_argument("--keep-types", type=int, nargs="+", choices=sorted(TYPE_NAMES),
+                        default=list(DEFAULT_KEEP_TYPES),
+                        help="FIRMS types to keep (default: 0, vegetation fires only)")
     parser.add_argument("--summary-csv", help="Also save the per-year counts to this CSV")
     parser.add_argument("--load", action="store_true", help="Write to the database (default: dry run)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
-    files = find_files(args.input_dir, set(args.years) if args.years else None)
+    files = find_files(args.input_dir, set(args.years) if args.years else None, args.products)
     if not files:
         log.error("No FIRMS yearly files found")
         return 1
 
     df = read_all(files, live.load_victoria_boundary())
+    print("\nDetections by FIRMS type, before filtering:\n")
+    print(summarise_types(df).to_string(index=False))
     df = apply_filters(
         df,
         start=args.start.date() if args.start is not None else None,
         end=args.end.date() if args.end is not None else None,
-        exclude_types=args.exclude_types,
+        keep_types=args.keep_types,
     )
     if df.empty:
         print("\nNo detections left after filtering, nothing to load.")
@@ -380,8 +395,6 @@ def main(argv=None):
     table = summarise(df)
     print("\nDetections in Victoria per year and satellite:\n")
     print(table.to_string())
-    print("\nDetections by FIRMS type:\n")
-    print(summarise_types(df).to_string(index=False))
     if args.summary_csv:
         table.to_csv(args.summary_csv)
 
