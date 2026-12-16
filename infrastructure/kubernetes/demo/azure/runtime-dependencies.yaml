@@ -19,10 +19,24 @@ spec:
         app.kubernetes.io/part-of: firefusion-platform
         app.kubernetes.io/component: database
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: postgres:18
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
 
           ports:
             - name: postgres
@@ -73,6 +87,10 @@ spec:
               memory: "768Mi"
 
           volumeMounts:
+            - name: postgres-run
+              mountPath: /var/run/postgresql
+            - name: postgres-tmp
+              mountPath: /tmp
             - name: postgres-data
               mountPath: /var/lib/postgresql
 
@@ -81,6 +99,10 @@ spec:
               readOnly: true
 
       volumes:
+        - name: postgres-run
+          emptyDir: {}
+        - name: postgres-tmp
+          emptyDir: {}
         - name: postgres-data
           emptyDir: {}
 
@@ -134,10 +156,24 @@ spec:
         app.kubernetes.io/component: messaging
 
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: rabbitmq
           image: rabbitmq:4.3-rc-management
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
 
           ports:
             - name: amqp
@@ -185,6 +221,22 @@ spec:
             limits:
               cpu: "500m"
               memory: "768Mi"
+
+          volumeMounts:
+            - name: rabbitmq-data
+              mountPath: /var/lib/rabbitmq
+            - name: rabbitmq-log
+              mountPath: /var/log/rabbitmq
+            - name: rabbitmq-tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: rabbitmq-data
+          emptyDir: {}
+        - name: rabbitmq-log
+          emptyDir: {}
+        - name: rabbitmq-tmp
+          emptyDir: {}
 
 ---
 apiVersion: v1
@@ -237,10 +289,24 @@ spec:
         app.kubernetes.io/component: cache
 
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
           image: redis:8.6.2
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
 
           ports:
             - name: redis
@@ -274,6 +340,18 @@ spec:
             limits:
               cpu: "250m"
               memory: "256Mi"
+
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+            - name: redis-tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: redis-data
+          emptyDir: {}
+        - name: redis-tmp
+          emptyDir: {}
 
 ---
 apiVersion: v1

@@ -18,25 +18,51 @@ ARGO_DIR="$ROOT_DIR/infrastructure/argocd"
 OBSERVABILITY_DIR="$ROOT_DIR/infrastructure/observability"
 OBSERVABILITY_VALIDATE="$ROOT_DIR/infrastructure/scripts/observability-validate.sh"
 
-TEMP_DIR="/tmp/firefusion-azure-demo"
+umask 077
+TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/firefusion-azure-demo.XXXXXXXX")"
 
 DEPENDENCIES_BUNDLE="$TEMP_DIR/firefusion-azure-dependencies.yaml"
 ARGO_BUNDLE="$TEMP_DIR/firefusion-argocd.yaml"
 OBSERVABILITY_BUNDLE="$TEMP_DIR/firefusion-observability.yaml"
 GRAFANA_SECRET_BUNDLE="$TEMP_DIR/grafana-admin-secret.yaml"
+RUNTIME_SECRET_BUNDLE="$TEMP_DIR/firefusion-runtime-secret.yaml"
+RUNTIME_SECRET_ENV="$TEMP_DIR/runtime.env"
+GRAFANA_SECRET_ENV="$TEMP_DIR/grafana.env"
+
+# ============================================================
+# Cleanup
+# ============================================================
+
+cleanup() {
+  rm -f "$DEPENDENCIES_BUNDLE"
+  rm -f "$ARGO_BUNDLE"
+  rm -f "$OBSERVABILITY_BUNDLE"
+  rm -f "$GRAFANA_SECRET_BUNDLE" "$RUNTIME_SECRET_BUNDLE" "$RUNTIME_SECRET_ENV" "$GRAFANA_SECRET_ENV"
+  rmdir "$TEMP_DIR" 2>/dev/null || true
+}
+
+trap cleanup EXIT
 
 # ============================================================
 # Demo Runtime Credentials
 # ============================================================
 
-# Demo-only credentials.
-# Environment variables can override these values.
-# Kubernetes Secret manifests are generated at runtime and are
-# never stored as committed Secret manifests.
+# Supply stable, securely generated credentials on every run.
+# Use openssl rand -hex 32 for new credentials and retain them on redeployment.
+: "${FIREFUSION_POSTGRES_PASSWORD:?Set FIREFUSION_POSTGRES_PASSWORD}"
+: "${FIREFUSION_RABBITMQ_PASSWORD:?Set FIREFUSION_RABBITMQ_PASSWORD}"
+: "${FIREFUSION_API_KEY:?Set FIREFUSION_API_KEY}"
+POSTGRES_PASSWORD="$FIREFUSION_POSTGRES_PASSWORD"
+RABBITMQ_PASSWORD="$FIREFUSION_RABBITMQ_PASSWORD"
+API_KEY="$FIREFUSION_API_KEY"
 
-POSTGRES_PASSWORD="${FIREFUSION_POSTGRES_PASSWORD:-FireFusionDemoDB2026}"
-RABBITMQ_PASSWORD="${FIREFUSION_RABBITMQ_PASSWORD:-FireFusionDemoMQ2026}"
-API_KEY="${FIREFUSION_API_KEY:-FireFusionDemoAPI2026}"
+# These values are embedded in connection URLs and env-file records.
+for value in "$POSTGRES_PASSWORD" "$RABBITMQ_PASSWORD" "$API_KEY"; do
+  if [[ ! "$value" =~ ^[A-Za-z0-9._~-]{24,}$ ]]; then
+    echo "ERROR: Runtime credentials must be at least 24 URL-safe characters." >&2
+    exit 1
+  fi
+done
 
 BROKER_URL="amqp://firefusion:${RABBITMQ_PASSWORD}@broker.firefusion.svc.cluster.local:5672/"
 CACHE_URL="redis://cache.firefusion.svc.cluster.local:6379/0"
@@ -57,18 +83,6 @@ else
   GRAFANA_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 fi
 
-# ============================================================
-# Cleanup
-# ============================================================
-
-cleanup() {
-  rm -f "$DEPENDENCIES_BUNDLE"
-  rm -f "$ARGO_BUNDLE"
-  rm -f "$OBSERVABILITY_BUNDLE"
-  rm -f "$GRAFANA_SECRET_BUNDLE"
-}
-
-trap cleanup EXIT
 
 # ============================================================
 # Helper - Wait for LoadBalancer IP
@@ -315,20 +329,27 @@ az aks command invoke \
 echo ""
 echo "Creating FireFusion runtime Secret..."
 
+# Keep secret values out of remote command strings and predictable files.
+printf '%s=%s\n' \
+  POSTGRES_PASSWORD "$POSTGRES_PASSWORD" \
+  RABBITMQ_PASSWORD "$RABBITMQ_PASSWORD" \
+  BROKER_URL "$BROKER_URL" \
+  CACHE_URL "$CACHE_URL" \
+  DB_URL "$DB_URL" \
+  RELATIONAL_DB_URL "$RELATIONAL_DB_URL" \
+  VALID_API_KEY "$API_KEY" \
+  API_KEY "$API_KEY" > "$RUNTIME_SECRET_ENV"
+
+kubectl create secret generic firefusion-runtime-secrets \
+  -n firefusion --from-env-file="$RUNTIME_SECRET_ENV" \
+  --dry-run=client -o yaml > "$RUNTIME_SECRET_BUNDLE"
+
 az aks command invoke \
   --resource-group "$RESOURCE_GROUP" \
   --name "$AKS_CLUSTER" \
-  --command "kubectl create secret generic firefusion-runtime-secrets \
-    -n firefusion \
-    --from-literal=POSTGRES_PASSWORD='$POSTGRES_PASSWORD' \
-    --from-literal=RABBITMQ_PASSWORD='$RABBITMQ_PASSWORD' \
-    --from-literal=BROKER_URL='$BROKER_URL' \
-    --from-literal=CACHE_URL='$CACHE_URL' \
-    --from-literal=DB_URL='$DB_URL' \
-    --from-literal=RELATIONAL_DB_URL='$RELATIONAL_DB_URL' \
-    --from-literal=VALID_API_KEY='$API_KEY' \
-    --from-literal=API_KEY='$API_KEY' \
-    --dry-run=client -o yaml | kubectl apply -f -"
+  --command "kubectl apply -f firefusion-runtime-secret.yaml" \
+  --file "$RUNTIME_SECRET_BUNDLE"
+rm -f "$RUNTIME_SECRET_ENV" "$RUNTIME_SECRET_BUNDLE"
 
 echo ""
 echo "Verifying FireFusion runtime Secret..."
@@ -626,12 +647,18 @@ echo "Generating Grafana runtime Secret..."
 
 rm -f "$GRAFANA_SECRET_BUNDLE"
 
+# Secret env-file values must be single-line.
+if [[ "$GRAFANA_ADMIN_USER$GRAFANA_ADMIN_PASSWORD" == *$'\n'* || "$GRAFANA_ADMIN_USER$GRAFANA_ADMIN_PASSWORD" == *$'\r'* ]]; then
+  echo "ERROR: Grafana credentials must not contain newlines." >&2
+  exit 1
+fi
+printf '%s=%s\n' admin-user "$GRAFANA_ADMIN_USER" admin-password "$GRAFANA_ADMIN_PASSWORD" > "$GRAFANA_SECRET_ENV"
 kubectl create secret generic grafana-admin \
   --namespace monitoring \
-  --from-literal=admin-user="$GRAFANA_ADMIN_USER" \
-  --from-literal=admin-password="$GRAFANA_ADMIN_PASSWORD" \
+  --from-env-file="$GRAFANA_SECRET_ENV" \
   --dry-run=client \
   -o yaml > "$GRAFANA_SECRET_BUNDLE"
+rm -f "$GRAFANA_SECRET_ENV"
 
 chmod 600 "$GRAFANA_SECRET_BUNDLE"
 
@@ -815,13 +842,8 @@ echo "Grafana username:"
 echo "$GRAFANA_ADMIN_USER"
 
 echo ""
-echo "Grafana password:"
-echo "$GRAFANA_ADMIN_PASSWORD"
-
-echo ""
-echo "IMPORTANT:"
-echo "The Grafana password above is generated for this demo deployment."
-echo "Do not commit it to Git or include it in screenshots."
+echo "Grafana credentials are stored in the grafana-admin Kubernetes Secret."
+echo "Retrieve them through an authorised private session; do not print them in deployment logs." 
 
 echo ""
 echo "Argo CD username:"

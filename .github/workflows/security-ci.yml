@@ -32,14 +32,8 @@ jobs:
 
       - name: Scan for obvious committed credentials
         run: |
-          if grep -RniE \
-            'BEGIN PRIVATE KEY|AKIA[0-9A-Z]{16}|AWS_SECRET_ACCESS_KEY[[:space:]]*=|client_secret[[:space:]]*=|private_key[[:space:]]*=|password[[:space:]]*=' \
-            backend infrastructure; then
-            echo "Potential credential material detected."
-            exit 1
-          fi
-
-          echo "No obvious credential material detected."
+          python3 .github/scripts/test-check-credentials.py
+          python3 .github/scripts/check-credentials.py
 
   container-security:
     name: Backend Container Security Validation
@@ -154,3 +148,13 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
+
+
+  hardened-runtime-smoke:
+    name: Hardened Container Runtime Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify hardened images start and respond in an isolated Docker network
+        run: bash .github/scripts/smoke-hardened-runtime.sh

@@ -127,6 +127,10 @@ jobs:
         run: pytest backend/tests -m "not integration"
 
       - name: Run backend integration and contract tests
+        env:
+          RUN_DESTRUCTIVE_INTEGRATION: "1"
+          FORECAST_WEBSOCKET_URL: ws://localhost:8080/api/ws
+          FORECAST_TEST_BROKER_URL: amqp://guest:guest@localhost:5672/
         run: pytest backend/tests -m integration
 
       - name: Verify the Fire Risk Map contract tests actually ran
