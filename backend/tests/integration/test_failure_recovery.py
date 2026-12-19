@@ -12,22 +12,24 @@ Do not enable this against a shared environment.
 import os
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.integration, pytest.mark.skipif(
     os.getenv("RUN_DESTRUCTIVE_INTEGRATION") != "1",
     reason=(
         "Set RUN_DESTRUCTIVE_INTEGRATION=1 to allow Docker dependency "
         "stop/start tests"
     ),
-)
+)]
 
 
 def _compose(*args: str) -> None:
     """Run a docker compose command from the current repository context."""
-    subprocess.run(["docker", "compose", *args], check=True)
+    subprocess.run(["docker", "compose", "--profile", "default", *args],
+                   cwd=Path(__file__).resolve().parents[2], check=True, timeout=60)
 
 
 def _wait_for_status(http, url: str, expected: int, timeout: int = 30) -> None:
@@ -75,24 +77,8 @@ def test_redis_outage_returns_503_and_recovers(firefusion_url, http):
         # Always attempt to bring Redis back, even if the assertion above fails.
         _compose("start", "cache")
 
-    # The Redis client may need a short time to reconnect after the container
-    # returns, so poll rather than asserting immediately.
-    deadline = time.time() + 30
-
-    while time.time() < deadline:
-        try:
-            status = http.get(
-                f"{firefusion_url}/api/bushfire-forecast"
-            ).status_code
-
-            if status in {200, 503}:
-                # The purpose of this phase is to prove the API is responsive
-                # again. A 503 may still be valid if restored cache state itself
-                # is intentionally invalid/corrupt.
-                return
-        except Exception:
-            pass
-
-        time.sleep(1)
-
-    pytest.fail("FireFusion API did not respond after Redis was restarted")
+    # Recovery means a successful API response, not another 503.
+    _wait_for_status(http, f"{firefusion_url}/api/bushfire-forecast", 200, timeout=60)
+    response = http.get(f"{firefusion_url}/api/bushfire-forecast")
+    assert response.status_code == 200
+    assert response.json()["type"] == "FeatureCollection"

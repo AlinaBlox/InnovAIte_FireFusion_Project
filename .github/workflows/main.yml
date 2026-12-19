@@ -88,6 +88,29 @@ jobs:
             fi
           done
 
+      - name: Verify packaged legacy model and CPU inference
+        working-directory: backend
+        run: |
+          docker compose exec -T model-api python - <<'PY'
+          from pathlib import Path
+
+          import numpy as np
+          import torch
+          from app.internal.services.forecasting_service import ForecastingService
+
+          checkpoint_dir = Path("/app/src/models/bushfire/checkpoints")
+          for filename in ("lstm_forecaster.pth", "firefusion_scaler.pkl"):
+              checkpoint = checkpoint_dir / filename
+              assert checkpoint.is_file() and checkpoint.stat().st_size > 0, checkpoint
+
+          torch.set_num_threads(1)
+          service = ForecastingService()
+          result = service.predict(np.zeros((1, 60, 7), dtype=np.float32))
+          assert result.shape == (1, service.predictor.horizon, 7), result.shape
+          assert np.isfinite(result).all()
+          print("Legacy packaged LSTM loaded and CPU inference passed:", result.shape)
+          PY
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -127,15 +150,23 @@ jobs:
         run: pytest backend/tests -m "not integration"
 
       - name: Run backend integration and contract tests
+        env:
+          RUN_DESTRUCTIVE_INTEGRATION: "1"
+          FORECAST_WEBSOCKET_URL: ws://localhost:8080/api/ws
+          FORECAST_TEST_BROKER_URL: amqp://guest:guest@localhost:5672/
         run: pytest backend/tests -m integration
 
       - name: Verify the Fire Risk Map contract tests actually ran
         run: |
           # Integration tests skip when a service is unreachable. A silent skip
           # would let broken integration work merge, so fail the job instead.
-          # An empty forecast is a valid contract response, so only an
-          # unreachable stack is treated as a failure here.
-          pytest backend/tests/test_fire_risk_map_contract.py -q -rs > contract.log 2>&1 || true
+          # An empty forecast is a valid contract response, but a failing
+          # test or an unreachable stack must still fail the job.
+          if ! pytest backend/tests/test_fire_risk_map_contract.py -q -rs > contract.log 2>&1; then
+            cat contract.log
+            echo "::error::Fire Risk Map contract tests failed."
+            exit 1
+          fi
           cat contract.log
           if grep -q "not reachable" contract.log; then
             echo "::error::Fire Risk Map contract tests skipped - the backend stack was not reachable."
@@ -167,7 +198,9 @@ jobs:
     needs:
       - backend-tests
 
-    if: github.event_name == 'push'
+    # Validate builds on PRs even when integration fails, but publish only
+    # after successful integration tests on a push.
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'push' && needs.backend-tests.result == 'success')) }}
 
     strategy:
       fail-fast: false
@@ -180,17 +213,14 @@ jobs:
           - service: firefusion-api
             context: ./backend
             dockerfile: ./backend/firefusion-api/Dockerfile
-            image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/firefusion-api
 
           - service: aggregator-api
             context: ./backend
             dockerfile: ./backend/aggregator-api/Dockerfile
-            image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/aggregator-api
 
           - service: model-api
-            context: ./backend/model-api
+            context: ./backend
             dockerfile: ./backend/model-api/Dockerfile
-            image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/model-api
 
     steps:
       - name: Checkout repository
@@ -200,7 +230,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to Docker Hub
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -210,7 +240,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ matrix.image }}
+          images: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('docker.io/{0}/{1}', secrets.DOCKERHUB_USERNAME, matrix.service) || format('firefusion-ci/{0}', matrix.service) }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha
@@ -220,6 +250,6 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          push: ${{ github.ref == 'refs/heads/main' }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -3,3 +3,10 @@ psycopg[binary]
 aio_pika
 python-dotenv
 prometheus-fastapi-instrumentator
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-logging
+opentelemetry-instrumentation-psycopg
+opentelemetry-instrumentation-redis

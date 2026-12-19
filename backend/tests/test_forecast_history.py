@@ -313,28 +313,44 @@ def test_forecast_history_end_to_end_via_running_stack(ff, http):
             # since Properties only carries risk_factor.
             old_marker, new_marker = 2, 3
 
-            async def poll_current_risk_factor(expected, timeout=10.0):
+            async def poll_recorded_prediction(expected, previous_generated_at, timeout=15.0):
+                """Redis is written before history. Wait for a fresh, persisted event."""
                 deadline = asyncio.get_event_loop().time() + timeout
                 while asyncio.get_event_loop().time() < deadline:
-                    r = http.get(f"{ff}/api/bushfire-forecast")
-                    body = r.json()
-                    features = body.get("features") or []
-                    if features and features[0]["properties"]["risk_factor"] == expected:
-                        return True
+                    response = http.get(f"{ff}/api/bushfire-forecast")
+                    if response.status_code == 200:
+                        body = response.json()
+                        features = body.get("features") or []
+                        generated_at = body.get("meta", {}).get("generated_at")
+                        if (features and generated_at and generated_at != previous_generated_at
+                                and features[0]["properties"]["risk_factor"] == expected):
+                            replay = http.get(
+                                f"{ff}/api/bushfire-forecast/at",
+                                params={"timestamp": generated_at},
+                            )
+                            if replay.status_code == 200:
+                                historical = replay.json()
+                                history_features = historical.get("features") or []
+                                history_ts = historical.get("meta", {}).get("generated_at")
+                                if (history_features and history_ts
+                                        and datetime.fromisoformat(history_ts) == datetime.fromisoformat(generated_at)
+                                        and history_features[0]["properties"]["risk_factor"] == expected):
+                                    return generated_at
                     await asyncio.sleep(0.2)
-                return False
+                return None
 
+            initial = http.get(f"{ff}/api/bushfire-forecast")
+            assert initial.status_code == 200
+            previous = initial.json().get("meta", {}).get("generated_at")
             await _publish_prediction(channel, aio_pika, old_marker)
-            assert await poll_current_risk_factor(old_marker), (
-                "the old prediction was never consumed off the queue"
-            )
+            old_ts = await poll_recorded_prediction(old_marker, previous)
+            assert old_ts, "the old prediction was not consumed and recorded in history"
             boundary = datetime.now(timezone.utc)
             await asyncio.sleep(0.3)
 
             await _publish_prediction(channel, aio_pika, new_marker)
-            assert await poll_current_risk_factor(new_marker), (
-                "the new prediction was never consumed off the queue"
-            )
+            new_ts = await poll_recorded_prediction(new_marker, old_ts)
+            assert new_ts, "the new prediction was not consumed and recorded in history"
 
             return boundary
         finally:
