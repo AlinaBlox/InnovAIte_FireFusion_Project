@@ -1,9 +1,9 @@
 """
 Freshness-threshold integration tests for Arsh PR #250.
 
-The final stale window is configurable through FORECAST_STALE_AFTER_SECONDS.
-The exact production value still depends on the agreed AI prediction cadence,
-so these tests read the configured value instead of hard-coding 900 seconds.
+The default stale window is 13 hours (46800 seconds), based on the
+confirmed 12-hour prediction cadence and a 1-hour processing allowance.
+The threshold remains configurable through FORECAST_STALE_AFTER_SECONDS.
 """
 
 import os
@@ -14,7 +14,7 @@ from conftest import seed_prediction
 
 def _stale_after_seconds() -> int:
     """Return the stale threshold expected by the running Backend."""
-    return int(os.getenv("FORECAST_STALE_AFTER_SECONDS", "900"))
+    return int(os.getenv("FORECAST_STALE_AFTER_SECONDS", "46800"))
 
 
 def test_just_inside_freshness_window_is_live(
@@ -94,4 +94,4 @@ def test_meta_exposes_age_and_threshold_when_available(
     assert "status" in meta
     assert "generated_at" in meta
     assert "age_seconds" in meta
-    assert "stale_after_seconds" in meta
+    assert meta["stale_after_seconds"] == _stale_after_seconds()

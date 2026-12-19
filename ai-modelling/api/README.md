@@ -14,7 +14,7 @@
 ## Overview
 
 The **AI Modelling API** is a FastAPI-based REST service that exposes machine learning models for:
-- **Misinformation Detection**: Binary classification of social media posts using DeBERTa v3-large
+- **Misinformation Detection**: Multitask classification of social media posts using DeBERTa, with separate prediction heads for misinformation, urgency, and humanitarian category.
 - **Bushfire Fire Prediction**: Spatiotemporal fire-occurrence probability per grid cell using a single ConvLSTM (5-D in, 5-D out), taking **8 input channels — 7 ERA5 weather + `is_burning`**
 
 The API uses a **YAML-driven model registry** to manage checkpoints, scalers, and metadata, enabling easy addition of new models without code changes.
@@ -169,7 +169,7 @@ curl http://localhost:8000/predict/models
     {
       "model_id": "misinfo-deberta",
       "domain": "misinformation",
-      "kind": "deberta_sequence_binary",
+      "kind": "deberta_multitask",
       "checkpoint": "/path/to/deberta"
     },
     {
@@ -308,7 +308,7 @@ Predict fire-occurrence probability per grid cell for the next timestep (`horizo
 | 6 | `era5land_skin_temperature_c` | °C | yes |
 | 7 | `is_burning` | binary `0.0` / `1.0` | **no** |
 
-Channels 0–6 are ERA5 weather and are standardised by the bundled `StandardScaler`
+Channels 0–6 are ERA5 weather and are standardised by the bundled JSON `PortableScaler`
 (`n_features_in_ = 7`). Channel 7 is passed through **unscaled** —
 `_apply_scaler()` deliberately scales the weather channels only.
 
@@ -337,7 +337,7 @@ Rules for callers:
 
 ### Deployed checkpoint parameters
 
-Read from `convlstm_scaler.pkl` / `convlstm_forecaster.pth`. Callers should read these from the
+Read from `convlstm_scaler.json` / `convlstm_forecaster.pth`. Callers should read these from the
 `/predict/models` metadata rather than hard-coding them.
 
 | Parameter | Value |
@@ -606,6 +606,6 @@ Thresholds live in one place — `prob_to_risk_level()` in `api/schemas/bushfire
        # Validate, preprocess, infer, postprocess
        return result
    ```
-5. **Add Pydantic schemas** in `api/schemas/my_domain.py`
-6. **Add route** in `api/routers/predict.py`
-7. **Test** with example payloads
+4. **Add Pydantic schemas** in `api/schemas/my_domain.py`
+5. **Add route** in `api/routers/predict.py`
+6. **Test** with example payloads

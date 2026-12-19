@@ -22,6 +22,8 @@ The training scripts are designed for:
 |---|---|
 | `deberta_train.py` | Fine-tuning pipeline for DeBERTa misinformation detection |
 | `ts_convlstm_forecaster_train.py` | ConvLSTM spatiotemporal forecasting training pipeline |
+| `tune_convlstm.py` | Uses Optuna to tune hyperparameters for the baseline ConvLSTM bushfire fire-occurrence prediction model (without attention, BiLSTM or BiConvLSTM). |
+| `LSTM/` | Contains `ts_forecaster_train.py`, the multivariate LSTM training pipeline for forecasting environmental variables using 60 input timesteps and a 2-timestep prediction horizon. |
 
 # 1. DeBERTa Misinformation Fine-Tuning
 
@@ -74,11 +76,11 @@ The pipeline saves:
 ts_convlstm_forecaster_train.py
 ```
 
-This pipeline trains a ConvLSTM forecasting model on:
-- gridded environmental data
-- spatiotemporal climate sequences
+This pipeline trains a ConvLSTM model using gridded environmental data
+and spatiotemporal climate sequences to predict fire occurrence.
 
-The model predicts future environmental conditions across spatial grids.
+The model uses 30 input timesteps to predict the probability of fire
+(`is_burning`) for each grid cell one timestep ahead.
 
 ---
 
@@ -118,14 +120,14 @@ The model excludes:
 during loss computation.
 
 ### Temporal Forecasting
-The ConvLSTM predicts:
-- future climate variables
-- spatiotemporal environmental evolution
+The ConvLSTM uses 30 input timesteps of gridded data to predict:
+- the probability of fire occurrence (`is_burning`) for each grid cell
+- one future timestep (`HORIZON = 1`)
 
 ### Metrics
-- MAE
-- RMSE
-- R² score
+- **PR-AUC (Average Precision):** Primary threshold-independent metric for evaluating fire-occurrence predictions and comparing model performance.
+- **F2-score:** Classification metric that places greater emphasis on recall, helping evaluate how well the model detects fire occurrences.
+- **Threshold selection:** The classification threshold is selected using validation F2 and then applied during test evaluation.
 
 # Running Training Pipelines
 

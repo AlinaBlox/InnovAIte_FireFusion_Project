@@ -16,7 +16,6 @@ import argparse
 import json
 import os
 
-import joblib
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -34,16 +33,17 @@ from ..training.ts_convlstm_forecaster_train import (
 )
 
 from ..models.bushfire.ts_convlstm_forecaster import MultivariateTSForecaster
+from ..models.bushfire.scaler_bundle import load_scaler_bundle
 
 GRID_CACHE_PATH = "src/data/bushfire/data_grid_cache.npy"
 
 CHECKPOINT_PATH = "src/models/bushfire/checkpoints/convlstm_forecaster.pth"
-SCALER_PATH = "src/models/bushfire/checkpoints/convlstm_scaler.pkl"
+SCALER_PATH = "src/models/bushfire/checkpoints/convlstm_scaler.json"
 
 def parse_args():
     p = argparse.ArgumentParser(description="Evaluate a trained ConvLSTM bushfire classifier.")
     p.add_argument("--checkpoint", default=CHECKPOINT_PATH, help="Path to model .pth checkpoint")
-    p.add_argument("--scaler-path", default=SCALER_PATH, help="Path to scaler/metadata .pkl bundle")
+    p.add_argument("--scaler-path", default=SCALER_PATH, help="Path to portable scaler/metadata .json bundle")
     p.add_argument("--data-path", default=DATA_PATH, help="Weather CSV path (used only if grid cache is missing)")
     p.add_argument("--label-path", default=LABEL_PATH, help="Satellite detections CSV path (used only if label cache is missing)")
     p.add_argument("--threshold", type=float, default=None, help="Override the fire_threshold stored in the scaler bundle")
@@ -114,7 +114,7 @@ def main():
 
     print("STEP 1: Load model checkpoint and scaler bundle")
     model = MultivariateTSForecaster.load(args.checkpoint, map_location=device).to(device)
-    bundle = joblib.load(args.scaler_path)
+    bundle = load_scaler_bundle(args.scaler_path)
     scaler = bundle["scaler"]
     weather_features = bundle["weather_features"]
     input_steps = bundle["input_steps"]

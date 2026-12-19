@@ -30,9 +30,9 @@ class Environment(BaseSettings):
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
 
     # How long a served forecast is considered live before it is reported as
-    # stale. Set to match the AI Modelling prediction cadence once confirmed;
-    # 900s (15 minutes) is a placeholder in the meantime.
-    forecast_stale_after_seconds: int = 900
+    # stale. Based on the confirmed 12-hour prediction cadence with an
+    # additional 1-hour processing allowance (13 hours / 46800 seconds).
+    forecast_stale_after_seconds: int = 46800
 
     # Shared psycopg AsyncConnectionPool sizing for the misinformation
     # database. db_pool_max_size times the number of running replicas of

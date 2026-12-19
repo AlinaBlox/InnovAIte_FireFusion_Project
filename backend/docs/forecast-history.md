@@ -90,9 +90,9 @@ GET /api/bushfire-forecast/at?timestamp=2026-01-21T14:47:00Z
   "meta": {
     "status": "stale",
     "generated_at": "2026-01-21T14:31:02+00:00",
-    "age_seconds": 8452,
-    "stale_after_seconds": 900,
-    "message": "This forecast is 8452s old and the prediction source has stopped updating. The map still shows the last known risk picture."
+    "age_seconds": 50400,
+    "stale_after_seconds": 46800,
+    "message": "This forecast is 50400s old and the prediction source has stopped updating. The map still shows the last known risk picture."
   }
 }
 ```

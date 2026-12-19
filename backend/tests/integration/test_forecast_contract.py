@@ -18,6 +18,7 @@ The goal is to prevent one PR's forecast_service.py / geojson.py changes from
 silently overwriting the other's behaviour during merge reconciliation.
 """
 
+import os
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -91,7 +92,8 @@ def test_stale_prediction_is_still_served(
     This is the core graceful-degradation behaviour: stale data is served with
     an explicit warning status instead of making the map disappear.
     """
-    old_time = datetime.now(timezone.utc) - timedelta(hours=2)
+    stale_after = int(os.getenv("FORECAST_STALE_AFTER_SECONDS", "46800"))
+    old_time = datetime.now(timezone.utc) - timedelta(seconds=stale_after + 3600)
     seed_prediction(preserve_forecast_cache, valid_forecast, old_time.isoformat())
 
     response = _forecast(http, firefusion_url)

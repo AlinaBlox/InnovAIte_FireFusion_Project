@@ -49,9 +49,13 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
+from pathlib import Path
+import geopandas as gpd
 import psycopg2
 import psycopg2.extras
 import requests
+import gzip
+import json
 
 # ---------------------------------------------------------------------
 # Config
@@ -72,6 +76,9 @@ DAY_RANGE = 1
 
 GRID_SIZE = 0.05  # degrees (~5.5km) — universal grid resolution for snapping
 
+VIC_BOUNDARY_PATH = Path(
+    os.environ.get("VIC_BOUNDARY_PATH", Path(__file__).parent / "victoria-gaul-2015.geojson.gz")
+)
 # ---------------------------------------------------------------------
 # Logging: console + local file. Also written to Pipeline_Run_Log table
 # in load_to_db() so run history is visible to the whole team, not just
@@ -256,6 +263,30 @@ def assign_region(lat, lon):
     return best_name
 
 
+#------------------------------------------------------------------
+#Victoria Boundary Filter: applied to coordinates before gridding.
+#------------------------------------------------------------------
+def load_victoria_boundary(path = VIC_BOUNDARY_PATH):
+    """Load the Victoria boundary polygon as a GeoDataFrame in EPSG:4326."""
+    with gzip.open(path, "rt") as f:
+        collection = json.load(f)
+    crs = collection.get("crs", {}).get("properties", {}).get("name", "EPSG:4326")
+    return gpd.GeoDataFrame.from_features(collection, crs = crs).to_crs("EPSG:4326")
+
+def filter_to_victoria_boundary(df, boundary_gdf):
+    """Keep detections whose original coordinates fall inside Victoria."""
+    if df.empty:
+        return df
+    points = gpd.GeoSeries(
+        gpd.points_from_xy(df["longitude"], df["latitude"]),
+        index = df.index,
+        crs = "EPSG:4326",
+    )
+    inside = points.intersects(boundary_gdf.to_crs("EPSG:4326").union_all())
+    log.info(f"Victoria boundary filter: kept {int(inside.sum())} of {len(df)} rows.")
+    return df[inside].copy()
+
+
 # ---------------------------------------------------------------------
 # Load: idempotent upsert into hub-and-spoke schema, with run logging
 # ---------------------------------------------------------------------
@@ -399,10 +430,16 @@ def load_to_db(df, sources_attempted, sources_succeeded, record_type="ACTIVE", s
 # ---------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------
-if __name__ == "__main__":
-    df, attempted, succeeded = fetch_firms_data()
+def main(fetch = fetch_firms_data, loader = load_to_db, boundary = None):
+    df, attempted, succeeded = fetch()
     if df is None or df.empty:
-        df = generate_sample_firms_data(n=40)
+        df = generate_sample_firms_data(n = 40)
         succeeded = ["SAMPLE_DATA"]
 
-    load_to_db(df, attempted, succeeded, record_type="ACTIVE", source="NASA_FIRMS")
+    if boundary is None:
+        boundary = load_victoria_boundary()
+    df = filter_to_victoria_boundary(df, boundary)
+    loader(df, attempted, succeeded, record_type = "ACTIVE", source = "NASA_FIRMS")
+
+if __name__ == "__main__":
+    main()

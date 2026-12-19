@@ -312,3 +312,33 @@ def format_metrics(results, title="Metrics"):
         f"always-positive F{beta:g} {results[f'always_positive_f{beta:g}']:.4f}",
     ]
     return "\n".join(lines)
+
+
+def persistence_predictions(label_grid, input_steps, horizon=1):
+    """
+    Persistence baseline: predict that a cell burning at the last input
+    timestep is still burning at each target timestep.
+
+    Windows match GriddedTimeSeriesDataset, so the baseline is scored on
+    exactly the same targets as the model.
+
+    Inputs:
+        label_grid (np.ndarray): [n_timesteps, height, width, 1] binary labels
+        input_steps (int): number of input timesteps per window
+        horizon (int): number of target timesteps
+
+    Outputs:
+        tuple: (y_true, y_pred), both [n_samples, horizon, height, width, 1]
+    """
+    n_samples = label_grid.shape[0] - input_steps - horizon + 1
+    if n_samples <= 0:
+        raise ValueError("Not enough timesteps for this input_steps/horizon.")
+
+    y_true = np.stack([
+        label_grid[i + input_steps : i + input_steps + horizon]
+        for i in range(n_samples)
+    ])
+    last_seen = np.stack([label_grid[i + input_steps - 1] for i in range(n_samples)])
+    y_pred = np.repeat(last_seen[:, None], horizon, axis=1).astype(np.float32)
+
+    return y_true, y_pred

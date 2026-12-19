@@ -23,6 +23,7 @@ venv/
 *.csv
 
 .vscode/
+tmp/
 
 # Terraform
 **/.terraform/*

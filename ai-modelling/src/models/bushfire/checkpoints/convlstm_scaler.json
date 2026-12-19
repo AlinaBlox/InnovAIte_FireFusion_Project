@@ -1,0 +1,72 @@
+{
+  "format_version": 1,
+  "scaler": {
+    "type": "StandardScaler",
+    "mean": [
+      14.745409173861509,
+      6.99231867816072,
+      5.760279997238705e-05,
+      1.1706466908117694,
+      0.06795683368020944,
+      12357011.035466645,
+      15.462718589956687
+    ],
+    "scale": [
+      7.368709006174162,
+      3.8127186061643665,
+      0.00017649624107274176,
+      2.5303142262536182,
+      2.5365437114830645,
+      6240739.315554231,
+      8.95833009693181
+    ],
+    "var": [
+      54.2978724176722,
+      14.53682316979195,
+      3.1150923112807376e-08,
+      6.402490083581448,
+      6.43405400026428,
+      38946827204704.3,
+      80.2516781255943
+    ],
+    "n_features_in": 7,
+    "n_samples_seen": [
+      10221460.0,
+      10407610.0,
+      10407610.0,
+      10407610.0,
+      10407610.0,
+      10238290.0,
+      10221460.0
+    ]
+  },
+  "weather_features": [
+    "era5land_temperature_2m_c",
+    "era5_dewpoint_temperature_2m_c",
+    "era5_total_precipitation",
+    "era5_u_component_of_wind_10m",
+    "era5_v_component_of_wind_10m",
+    "era5land_surface_solar_radiation_downwards",
+    "era5land_skin_temperature_c"
+  ],
+  "fire_input_channels": [
+    "is_burning"
+  ],
+  "input_channel_order": [
+    "era5land_temperature_2m_c",
+    "era5_dewpoint_temperature_2m_c",
+    "era5_total_precipitation",
+    "era5_u_component_of_wind_10m",
+    "era5_v_component_of_wind_10m",
+    "era5land_surface_solar_radiation_downwards",
+    "era5land_skin_temperature_c",
+    "is_burning"
+  ],
+  "input_steps": 30,
+  "horizon": 1,
+  "grid_shape": [
+    142,
+    200
+  ],
+  "fire_threshold": 0.877643346786499
+}

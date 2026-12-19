@@ -178,7 +178,7 @@ import the bushfire API.
    matching the current single-ConvLSTM forecast configuration. The remaining work is to
    ensure `fire_threshold` and the feature-name metadata are consistently available to
    the refactored inference script. This belongs with the checkpoint/metadata work.
-2. Regenerate the forecaster scaler bundle so `grid_shape` is present — without it, gridded
+2. **Done (portable JSON scaler task).** Deployed `convlstm_scaler.json` carries `grid_shape: [142, 200]` and the API loads it; without it, gridded
    requests silently keep using the 1×1 fallback.
 3. **Done.** Retired `POST /predict/bushfire/classify` and `bushfire_classifier.py`, together with
    the TCN model, its training script and checkpoints.

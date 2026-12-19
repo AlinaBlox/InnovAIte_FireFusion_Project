@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 import pandas as pd
 import requests
 from dotenv import load_dotenv
-from sqlalchemy import text
 
 from db_connection import get_db_engine
+from transform_firms import parse_confidence, parse_utc_time
+from fire_events_store import ensure_schema, prepare, upsert_detections
 
 
 # Bounding boxes use: west,south,east,north
@@ -20,34 +21,8 @@ DEFAULT_DAY_RANGE = 1
 BASE_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
 
 
-CREATE_TABLE_SQL = """
-CREATE TABLE IF NOT EXISTS "Fire_Events" (
-    event_id INTEGER PRIMARY KEY,
-    weather_id INTEGER NULL,
-    topo_id INTEGER NULL,
-    fuel_id INTEGER NULL,
-    facility_id INTEGER NULL,
-    latitude DOUBLE PRECISION NOT NULL,
-    longitude DOUBLE PRECISION NOT NULL,
-    event_date DATE NOT NULL,
-    confidence_score INTEGER,
-    source_system VARCHAR(100) NOT NULL
-);
-"""
-
-
-CREATE_UNIQUE_INDEX_SQL = """
-CREATE UNIQUE INDEX IF NOT EXISTS uq_fire_events_realtime
-ON "Fire_Events" (latitude, longitude, event_date, confidence_score, source_system);
-"""
-
-
-CREATE_PERFORMANCE_INDEXES_SQL = [
-    'CREATE INDEX IF NOT EXISTS idx_fire_events_latitude ON "Fire_Events" (latitude);',
-    'CREATE INDEX IF NOT EXISTS idx_fire_events_longitude ON "Fire_Events" (longitude);',
-    'CREATE INDEX IF NOT EXISTS idx_fire_events_event_date ON "Fire_Events" (event_date);',
-    'CREATE INDEX IF NOT EXISTS idx_fire_events_location_date ON "Fire_Events" (latitude, longitude, event_date);'
-]
+# Table schema, indexes and load rules are shared with the historical loader
+# (load_to_postgres.py) in fire_events_store.py.
 
 
 def fetch_firms_live_data(
@@ -97,7 +72,9 @@ def transform_live_firms_data(
         "latitude",
         "longitude",
         "event_date",
+        "event_time_utc",
         "confidence_score",
+        "confidence_rating",
         "source_system"
     ]
 
@@ -114,26 +91,22 @@ def transform_live_firms_data(
 
     df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce")
     df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce")
-    df["event_date"] = pd.to_datetime(df["acq_date"], errors="coerce").dt.date
+    acq_date = pd.to_datetime(df["acq_date"], errors="coerce")
+    df["event_date"] = acq_date.dt.date
 
-    confidence_mapping = {
-        "l": 30,
-        "low": 30,
-        "n": 60,
-        "nominal": 60,
-        "h": 90,
-        "high": 90
-    }
+    # Same validation as the historical pipeline: letters are mapped to a
+    # score, and inf / out-of-range values become NaN instead of crashing.
+    df["confidence_score"] = parse_confidence(df["confidence"]).round()
+    df["confidence_rating"] = df["confidence"].astype(str).str.strip()
 
-    df["confidence_score"] = (
-        df["confidence"]
-        .astype(str)
-        .str.lower()
-        .map(confidence_mapping)
-        .fillna(pd.to_numeric(df["confidence"], errors="coerce"))
-    )
+    # Malformed acq_time (345.5, 2575, inf) leaves the time blank.
+    if "acq_time" in df.columns:
+        df["event_time_utc"] = parse_utc_time(acq_date, df["acq_time"])
+    else:
+        df["event_time_utc"] = pd.NaT
 
-    fire_df = pd.DataFrame()
+    df = df.reset_index(drop=True)
+    fire_df = pd.DataFrame(index=df.index)
 
     fire_df["weather_id"] = pd.Series([None] * len(df), dtype="Int64")
     fire_df["topo_id"] = pd.Series([None] * len(df), dtype="Int64")
@@ -143,6 +116,8 @@ def transform_live_firms_data(
     fire_df["latitude"] = df["latitude"]
     fire_df["longitude"] = df["longitude"]
     fire_df["event_date"] = df["event_date"]
+    fire_df["event_time_utc"] = df["event_time_utc"]
+    fire_df["confidence_rating"] = df["confidence_rating"]
     fire_df["confidence_score"] = pd.to_numeric(
         df["confidence_score"],
         errors="coerce"
@@ -156,12 +131,14 @@ def transform_live_firms_data(
 
     fire_df = fire_df[output_columns]
 
-    # Remove duplicate rows inside the API response before loading.
+    # Remove exact repeats inside the API response before loading. UTC time
+    # is part of the key so separate satellite passes are both kept.
     fire_df = fire_df.drop_duplicates(
         subset=[
             "latitude",
             "longitude",
             "event_date",
+            "event_time_utc",
             "confidence_score",
             "source_system"
         ]
@@ -172,87 +149,21 @@ def transform_live_firms_data(
     return fire_df
 
 
-def insert_live_fire_events(fire_df: pd.DataFrame) -> None:
+def insert_live_fire_events(fire_df: pd.DataFrame, engine=None) -> int:
+    """Add live detections using the shared Fire_Events rules."""
     if fire_df.empty:
         print("No records to insert.")
-        return
+        return 0
 
-    engine = get_db_engine()
+    engine = engine or get_db_engine()
+    df = prepare(fire_df, default_source=DEFAULT_SOURCE)
 
     with engine.begin() as connection:
-        connection.execute(text(CREATE_TABLE_SQL))
+        ensure_schema(connection)
+        added = upsert_detections(connection, df)
 
-        # Remove duplicate records already in the table so the unique index can be created.
-        deduplicate_sql = """
-        DELETE FROM "Fire_Events" a
-        USING "Fire_Events" b
-        WHERE a.event_id > b.event_id
-        AND a.latitude = b.latitude
-        AND a.longitude = b.longitude
-        AND a.event_date = b.event_date
-        AND COALESCE(a.confidence_score, -1) = COALESCE(b.confidence_score, -1)
-        AND a.source_system = b.source_system;
-        """
-
-        connection.execute(text(deduplicate_sql))
-
-        connection.execute(text(CREATE_UNIQUE_INDEX_SQL))
-
-        for index_sql in CREATE_PERFORMANCE_INDEXES_SQL:
-            connection.execute(text(index_sql))
-
-        staging_table = "fire_events_staging"
-
-        fire_df.to_sql(
-            staging_table,
-            con=connection,
-            if_exists="replace",
-            index=False,
-            method="multi"
-        )
-
-        insert_sql = """
-        INSERT INTO "Fire_Events" (
-            event_id,
-            weather_id,
-            topo_id,
-            fuel_id,
-            facility_id,
-            latitude,
-            longitude,
-            event_date,
-            confidence_score,
-            source_system
-        )
-        SELECT
-            (
-                SELECT COALESCE(MAX(event_id), 0)
-                FROM "Fire_Events"
-            ) + ROW_NUMBER() OVER () AS event_id,
-            NULL::INTEGER AS weather_id,
-            NULL::INTEGER AS topo_id,
-            NULL::INTEGER AS fuel_id,
-            NULL::INTEGER AS facility_id,
-            latitude,
-            longitude,
-            event_date,
-            confidence_score,
-            source_system
-        FROM fire_events_staging
-        ON CONFLICT (
-            latitude,
-            longitude,
-            event_date,
-            confidence_score,
-            source_system
-        )
-        DO NOTHING;
-        """
-
-        connection.execute(text(insert_sql))
-        connection.execute(text("DROP TABLE IF EXISTS fire_events_staging;"))
-
-    print("Live FIRMS data inserted into PostgreSQL successfully.")
+    print(f"Live FIRMS data loaded. New rows added: {added}")
+    return added
 
 
 def run_realtime_ingestion(

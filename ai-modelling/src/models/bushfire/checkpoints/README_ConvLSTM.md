@@ -1,7 +1,7 @@
 # Current Model: Matched M1 Baseline (2019 data)
 
 **Checkpoint:** `convlstm_forecaster.pth`
-**Scaler:** `convlstm_scaler.pkl`
+**Scaler:** `convlstm_scaler.json`
 
 best-performing baseline ConvLSTM model with no BiLSTM, BiConvLSTM, or attention layers activated. Trained/validated on 2019–2020 data and evaluated on 2021 data.
 

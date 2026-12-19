@@ -88,6 +88,29 @@ jobs:
             fi
           done
 
+      - name: Verify packaged legacy model and CPU inference
+        working-directory: backend
+        run: |
+          docker compose exec -T model-api python - <<'PY'
+          from pathlib import Path
+
+          import numpy as np
+          import torch
+          from app.internal.services.forecasting_service import ForecastingService
+
+          checkpoint_dir = Path("/app/src/models/bushfire/checkpoints")
+          for filename in ("lstm_forecaster.pth", "firefusion_scaler.pkl"):
+              checkpoint = checkpoint_dir / filename
+              assert checkpoint.is_file() and checkpoint.stat().st_size > 0, checkpoint
+
+          torch.set_num_threads(1)
+          service = ForecastingService()
+          result = service.predict(np.zeros((1, 60, 7), dtype=np.float32))
+          assert result.shape == (1, service.predictor.horizon, 7), result.shape
+          assert np.isfinite(result).all()
+          print("Legacy packaged LSTM loaded and CPU inference passed:", result.shape)
+          PY
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
