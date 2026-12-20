@@ -2,15 +2,13 @@
 import argparse
 import gzip
 import json
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError
 
-from capture_matched import DAY, MODELS, VARIABLES, get, request_url
+from capture_matched import DAY, MODELS, VARIABLES, get, request_url, save_capture
 
 ICON, IFS = MODELS
 SUMMER = date(2025, 12, 1)
@@ -65,11 +63,7 @@ def read(folder, model, day, fetch=False):
             data = json.load(err)
             if not data.get("reason", "").startswith("The requested model run is not available."):
                 raise
-        payload = dict(url=url, retrieved_utc=datetime.now(timezone.utc).isoformat(), data=data)
-        with NamedTemporaryFile(dir=folder) as tmp:
-            tmp.write(gzip.compress(json.dumps(payload, allow_nan=False).encode(), mtime=0))
-            tmp.flush()
-            os.link(tmp.name, file)
+        save_capture(file, url, data)
         time.sleep(1.1)
     with gzip.open(file, "rt") as f:
         payload = json.load(f)

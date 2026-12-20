@@ -55,12 +55,6 @@ The 90th percentile absolute precipitation error for wet windows was 5.90 mm for
 
 ### Reproduce
 
-Use Python 3.10+ from this folder. The geometry folder contains the recovered, hash-checked files `era5land.csv.gz` and `era5.csv.gz`. Set `CAPTURE` to the saved capture directory and `GEOMETRY` to the 2021 export folder. No network calls are made in replay mode. To repeat capture in a new directory, supply `--fetch` to the second command. Historical providers can revise data.
-
-```sh
-python3 -B -m unittest test_recent_weather_check test_matched_weather
-python3 -B capture_matched.py "$CAPTURE" "$GEOMETRY/era5land.csv.gz"
-python3 -B matched_weather.py "$CAPTURE" "$GEOMETRY" > replay.json
-```
+Follow the [review guide](WEATHER_REVIEW.md) for the clean-checkout tests, private snapshot replay and optional fresh capture. The benchmark uses the two original 2021 geometry exports and 130 responses. The [summer investigation](SUMMER_GRID.md) reuses the first 15 November dates and checks replacement sites separately.
 
 Data from [Open-Meteo](https://open-meteo.com/), DWD and ECMWF, transformed for comparison under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The offline check does not access Supabase or invoke inference.

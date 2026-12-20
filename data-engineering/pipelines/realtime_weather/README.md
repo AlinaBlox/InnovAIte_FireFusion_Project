@@ -1,5 +1,7 @@
 # Real-Time Weather Ingestion Pipeline
 
+Reviewing the **offline weather comparison**? Start with the [review and replay guide](WEATHER_REVIEW.md). Those checks run independently of ingestion and need no database credentials.
+
 ## Overview
 
 This pipeline supports Sprint 2 development for FireFusion by extending the weather data workflow from static historical CSV processing towards real-time ingestion.
@@ -27,3 +29,4 @@ Open-Meteo API
 → Transform to schema
 → Create Supabase-ready CSV
 → Upload to weather_observation
+```

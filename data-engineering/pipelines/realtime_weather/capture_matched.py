@@ -115,18 +115,24 @@ def get(url):
             time.sleep(3 * (attempt + 1))
 
 
+def save_capture(file, url, records):
+    """Publish a complete capture once. Interrupted writes must not become cache hits."""
+    payload = dict(url=url, retrieved_utc=datetime.now(timezone.utc).isoformat(), data=records)
+    encoded = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=file.parent) as tmp:
+        tmp.write(gzip.compress(encoded, mtime=0))
+        tmp.flush()
+        os.link(tmp.name, file)
+
+
 def capture(folder, model, day, fetch=False):
     url = request_url(model, day)
     file = folder / f"{model}-{day}.json.gz"
     if fetch and not file.exists():
         records = get(url)
         check_sites(records, model, day)
-        payload = dict(url=url, retrieved_utc=datetime.now(timezone.utc).isoformat(), data=records)
-        encoded = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode()
-        with NamedTemporaryFile(dir=folder) as tmp:
-            tmp.write(gzip.compress(encoded, mtime=0))
-            tmp.flush()
-            os.link(tmp.name, file)
+        save_capture(file, url, records)
         time.sleep(1.1)
     with gzip.open(file, "rt", encoding="utf-8") as f:
         payload = json.load(f)

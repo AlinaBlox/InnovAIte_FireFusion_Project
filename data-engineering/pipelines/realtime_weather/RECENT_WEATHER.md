@@ -4,13 +4,16 @@
 
 ## Reproduce the check
 
-From this directory, with Python 3.10 or later, use a new output folder. Supply the most recent completed 00 or 12 UTC boundary. The example is the exclusive cutoff for the December pilot. Open-Meteo may revise history, so keep the first capture for replay.
+Use the [review guide](WEATHER_REVIEW.md) to run the tests or replay the saved pilot and archive scores. For a fresh capture only, run the commands below from this folder in a POSIX shell. Use a recent, completed 00 or 12 UTC cutoff instead of the example if the rolling forecast endpoint no longer serves that date. The two runs below compare the three forecast histories. The original archive comparison is included in the fixed snapshot replay.
 
 ```sh
-python3 -B -m unittest -v test_recent_weather_check
-python3 -B recent_weather_check.py capture --end 2026-12-20T12 --fetch > comparison.json
-python3 -B recent_weather_check.py capture --end 2026-12-20T12 > replay.json
-cmp comparison.json replay.json
+set -eu
+work=$(mktemp -d)
+echo "$work"
+end=2026-12-20T12
+python3 -B recent_weather_check.py "$work/capture" --end "$end" --fetch > "$work/comparison.json"
+python3 -B recent_weather_check.py "$work/capture" --end "$end" > "$work/replay.json"
+cmp "$work/comparison.json" "$work/replay.json"
 ```
 
 The prototype requests [Open-Meteo](https://open-meteo.com/en/docs) forecast histories for ECMWF IFS 0.25°, GFS Global and ICON Global. These are stitched model outputs. Their validity timestamps do not establish when each value became available. Use a run archive with issue times before evaluating historical forecast skill. Data credit goes to [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The values below are transformed.
@@ -47,4 +50,4 @@ For the first 16 windows, fetch [archive](https://open-meteo.com/en/docs/histori
 
 The ERA5 point shares IFS coordinates, possibly favouring its wind results. Only 3.2 mm fell in the ERA5 series over this comparison period. Solar and skin have no archive score. The maximum differences between models over all 30 windows were 6.89 MJ/m² for accumulated solar and 6.28 °C for the surface proxy. Those differences measure disagreement only. Capture around 21:52 UTC gives no guarantee of availability at the noon cutoff.
 
-**Next test.** Compare ICON and IFS over matched FireFusion polygons across inland and coastal areas, wet and dry windows and different seasons. Verify the grid mapping, skin definition, solar calculation and fire coverage with Forecasting before considering any shared load. Keep the historical ERA5 workflow and diagnose its failed runs separately.
+The [eight-site comparison](MATCHED_WEATHER.md) and [summer check](SUMMER_GRID.md) extend this pilot. Verify the grid mapping, skin definition, solar calculation and fire coverage with Forecasting before considering a shared load.

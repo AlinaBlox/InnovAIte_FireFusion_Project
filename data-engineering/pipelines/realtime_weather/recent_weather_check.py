@@ -93,7 +93,7 @@ def compare(data, hours):
 
 def run(directory, end, fetch):
     hours = timeline(end)
-    if end > datetime.now(UTC):
+    if fetch and end > datetime.now(UTC):
         raise ValueError("Future cutoff")
     if fetch:
         directory.mkdir(parents=True, exist_ok=False)

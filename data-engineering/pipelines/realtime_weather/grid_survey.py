@@ -5,11 +5,10 @@ import gzip
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
-from capture_matched import DAY, MODELS, VARIABLES, get, verify_polygons
+from capture_matched import DAY, MODELS, VARIABLES, get, save_capture, verify_polygons
 from capture_summer import DEC, END, ICON, NOV, days, url_for
 
 
@@ -64,9 +63,7 @@ def survey(folder, boxes, day, fetch=False):
     url = query(ICON, day, targets.values(), True)
     path = folder / f"survey-{day}.json.gz"
     if fetch and not path.exists():
-        data = get(url)
-        with gzip.open(path, "xt") as f:
-            json.dump(dict(url=url, data=data), f, allow_nan=False)
+        save_capture(path, url, get(url))
     with gzip.open(path, "rt") as f:
         payload = json.load(f)
     data = payload["data"]
@@ -95,10 +92,7 @@ def repeat(folder, targets, model, day, fetch=False):
     url = query(model, day, [v[0] for v in targets.values()])
     path = folder / f"repeat-{model}-{day}.json.gz"
     if fetch and not path.exists():
-        data = get(url)
-        with gzip.open(path, "xt") as f:
-            json.dump(dict(url=url, retrieved_utc=datetime.now(timezone.utc).isoformat(),
-                           data=data), f, allow_nan=False)
+        save_capture(path, url, get(url))
         time.sleep(1.2)
     with gzip.open(path, "rt") as f:
         payload = json.load(f)

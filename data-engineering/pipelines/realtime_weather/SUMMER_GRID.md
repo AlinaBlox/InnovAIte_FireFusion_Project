@@ -42,12 +42,6 @@ Trial IFS first for point alignment and archive compatibility. Retain ICON as a 
 
 ## Offline reproduction
 
-Use Python 3.10+ from this folder with the frozen captures, previous benchmark captures and original geometry. The script reads a fixed snapshot. Use a separate directory for any later recapture because reference availability changes.
-
-```sh
-python3 -B -m unittest test_recent_weather_check test_matched_weather test_summer_grid
-python3 -B summer_grid.py "$CAPTURE" "$PREVIOUS" "$GEOMETRY" > replay.json
-cmp replay.json "$REPORT"
-```
+The [review guide](WEATHER_REVIEW.md) covers the tests, fixed snapshot and optional fresh capture. The summer calculation needs the original matched captures, the summer captures and the ERA5-Land geometry file. The private snapshot contains all three.
 
 The capture utilities take the new capture directory as their first argument. The grid survey also takes the geometry file. They use the network only with explicit `--fetch`. The sources are [Open-Meteo single runs](https://open-meteo.com/en/docs/single-runs-api) and [historical weather](https://open-meteo.com/en/docs/historical-weather-api) from DWD and ECMWF, transformed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
