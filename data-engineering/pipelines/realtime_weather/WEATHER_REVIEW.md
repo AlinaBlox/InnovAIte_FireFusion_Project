@@ -12,7 +12,7 @@ Use CPython 3.10–3.14 and its standard library. No pip install, credentials, e
 python3 -B -m unittest discover -s data-engineering/pipelines/realtime_weather -p "test_*.py"
 ```
 
-Expect **29 tests** and `OK`. If the count is zero, check the working directory and test pattern. These tests use generated inputs. They check UTC alignment, weather conversions, location changes, missing values, rainfall exclusions, scoring and replay failures. They cannot confirm the historical measurements.
+Expect **31 tests** and `OK`. If the count is zero, check the working directory and test pattern. These tests use generated inputs. They check UTC alignment, weather conversions, location changes, missing values, rainfall exclusions, scoring and replay failures. They cannot confirm the historical measurements.
 
 ## 2. Replay the saved observations
 
@@ -22,7 +22,7 @@ Ask the PR author for the **21 December 2026 weather review snapshot** through t
 python3 -B data-engineering/pipelines/realtime_weather/replay_weather.py "../weather-review-2026-12-21.zip"
 ```
 
-The replay verifies the ZIP's SHA-256 before extracting into a temporary folder. It recalculates the four reports from the inputs and compares parsed JSON values with the saved reports. The temporary files are removed on exit. A successful run prints the following.
+The replay verifies the ZIP's SHA-256 before extracting into a temporary folder. It recalculates four reports and compares parsed JSON values with the saved reports. Different math libraries can round sine and cosine differently. Only unrounded `u_ms` and `v_ms` components allow an absolute difference of up to 1e-12 m/s. Scores, counts, coordinates and all other fields must match exactly. The temporary files are removed on exit. A successful run prints the following.
 
 ```text
 PASS comparison.json

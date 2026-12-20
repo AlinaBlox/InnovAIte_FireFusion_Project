@@ -57,12 +57,30 @@ def pilot_overlap(folder, comparison):
                 count=len(refs), mae_by_model=errors)
 
 
+def compare_values(actual, expected, path, field=None):
+    """Permit platform rounding only for unrounded wind components, never scores."""
+    if type(actual) is type(expected):
+        if isinstance(actual, dict) and actual.keys() == expected.keys():
+            for key, value in expected.items():
+                compare_values(actual[key], value, f"{path}.{key}", key)
+            return
+        if isinstance(actual, list) and len(actual) == len(expected):
+            for index, value in enumerate(expected):
+                compare_values(actual[index], value, f"{path}[{index}]")
+            return
+        if actual == expected:
+            return
+        if (field in ("u_ms", "v_ms") and isinstance(actual, float)
+                and math.isclose(actual, expected, rel_tol=0, abs_tol=1e-12)):
+            return
+    raise ValueError(f"Recomputed report differs at {path}")
+
+
 def verify(root, name, report):
     expected = json.loads((root / "expected" / name).read_bytes())
     # Normalise tuple coordinates and integer keys to the JSON representation.
     actual = json.loads(json.dumps(report, allow_nan=False))
-    if actual != expected:
-        raise ValueError(f"Recomputed report differs from {name}")
+    compare_values(actual, expected, name)
     print(f"PASS {name}")
 
 

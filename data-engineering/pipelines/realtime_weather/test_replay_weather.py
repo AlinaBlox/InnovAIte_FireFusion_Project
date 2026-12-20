@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import recent_weather_check as pilot
 from capture_matched import save_capture
-from replay_weather import pilot_overlap, replay, verify
+from replay_weather import compare_values, pilot_overlap, replay, verify
 
 
 class ReplayTests(unittest.TestCase):
@@ -30,6 +30,19 @@ class ReplayTests(unittest.TestCase):
         (expected / "example.json").write_bytes(b'{"hits": 1}')
         with self.assertRaisesRegex(ValueError, "example.json"):
             verify(self.root, "example.json", {"hits": 0})
+
+    def test_wind_roundoff_is_absolute_and_limited(self):
+        for field in ("u_ms", "v_ms"):
+            compare_values([{field: 5.0 + 1e-15}], [{field: 5.0}], "rows")
+            with self.assertRaisesRegex(ValueError, rf"rows\[0\]\.{field}"):
+                compare_values([{field: 5.0 + 2e-12}], [{field: 5.0}], "rows")
+
+    def test_scores_nonwind_values_and_types_stay_exact(self):
+        for first, second in [({"u_ms": {"mae": 1.0 + 1e-15}}, {"u_ms": {"mae": 1.0}}),
+                              ({"precip_mm_12h": 1e-15}, {"precip_mm_12h": 0.0}),
+                              ({"hit": True}, {"hit": 1}), ([1], [1, 2]), ({}, {"hit": 0})]:
+            with self.subTest(value=first), self.assertRaises(ValueError):
+                compare_values(first, second, "report")
 
     def test_interrupted_capture_can_retry_without_overwrite(self):
         path = self.root / "capture" / "example.json.gz"
