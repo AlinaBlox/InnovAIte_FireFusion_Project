@@ -33,9 +33,12 @@ class ReplayTests(unittest.TestCase):
 
     def test_wind_roundoff_is_absolute_and_limited(self):
         for field in ("u_ms", "v_ms"):
-            compare_values([{field: 5.0 + 1e-15}], [{field: 5.0}], "rows")
+            row = {field: 5.0, "precip_mm_12h": 0.0}
+            compare_values([{**row, field: 5.0 + 1e-15}], [row], "rows")
             with self.assertRaisesRegex(ValueError, rf"rows\[0\]\.{field}"):
-                compare_values([{field: 5.0 + 2e-12}], [{field: 5.0}], "rows")
+                compare_values([{**row, field: 5.0 + 2e-12}], [row], "rows")
+            with self.assertRaisesRegex(ValueError, "mae_by_model"):
+                compare_values({field: 5.0 + 1e-15}, {field: 5.0}, "overlap.json.mae_by_model.icon_global")
 
     def test_scores_nonwind_values_and_types_stay_exact(self):
         for first, second in [({"u_ms": {"mae": 1.0 + 1e-15}}, {"u_ms": {"mae": 1.0}}),

@@ -57,12 +57,16 @@ def pilot_overlap(folder, comparison):
                 count=len(refs), mae_by_model=errors)
 
 
-def compare_values(actual, expected, path, field=None):
+def compare_values(actual, expected, path, *, raw_wind=False):
     """Permit platform rounding only for unrounded wind components, never scores."""
     if type(actual) is type(expected):
         if isinstance(actual, dict) and actual.keys() == expected.keys():
+            # Raw half-days carry a numeric precipitation total. Pilot MAEs
+            # also use u_ms and v_ms, but have no such total.
+            row = isinstance(expected.get("precip_mm_12h"), (float, int))
             for key, value in expected.items():
-                compare_values(actual[key], value, f"{path}.{key}", key)
+                compare_values(actual[key], value, f"{path}.{key}",
+                               raw_wind=row and key in ("u_ms", "v_ms"))
             return
         if isinstance(actual, list) and len(actual) == len(expected):
             for index, value in enumerate(expected):
@@ -70,7 +74,7 @@ def compare_values(actual, expected, path, field=None):
             return
         if actual == expected:
             return
-        if (field in ("u_ms", "v_ms") and isinstance(actual, float)
+        if (raw_wind and isinstance(actual, float)
                 and math.isclose(actual, expected, rel_tol=0, abs_tol=1e-12)):
             return
     raise ValueError(f"Recomputed report differs at {path}")
