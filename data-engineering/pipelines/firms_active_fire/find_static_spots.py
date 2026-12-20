@@ -20,6 +20,9 @@ How
   different years and has at least --min-detections static detections.
 - For each kept spot, also count the vegetation-fire (type 0) detections in
   the same cell, so reviewers can see if real fires happen there too.
+- Drop a spot if its real fires outnumber its static detections by more than
+  --max-vegetation-ratio (default 2). Those places are mostly real fires, and
+  flagging them could hide genuine bushfires (agreed with Full-Stack).
 
 Nothing is deleted or written to the database. The output is a CSV for the
 team to review.
@@ -56,7 +59,7 @@ def to_cell(series, cell_size):
     return np.floor(series.to_numpy(float) / cell_size).astype(np.int64)
 
 
-def find_spots(df, cell_size=0.005, min_years=3, min_detections=10):
+def find_spots(df, cell_size=0.005, min_years=3, min_detections=10, max_vegetation_ratio=2.0):
     """Return one row per spot that looks like a static heat source."""
     if df.empty:
         return pd.DataFrame(columns=COLUMNS)
@@ -87,6 +90,12 @@ def find_spots(df, cell_size=0.005, min_years=3, min_detections=10):
     spots = spots.merge(vegetation, how="left", left_on=cell, right_index=True)
     spots["vegetation_detections"] = spots["vegetation_detections"].fillna(0).astype(int)
 
+    mostly_real = spots["vegetation_detections"] > max_vegetation_ratio * spots["static_detections"]
+    if mostly_real.any():
+        log.info(f"Left out {int(mostly_real.sum())} spot(s) where real fires outnumber static "
+                 f"detections more than {max_vegetation_ratio:g} to 1")
+        spots = spots[~mostly_real]
+
     spots = spots.sort_values("static_detections", ascending=False).reset_index(drop=True)
     spots["spot_id"] = [f"S{i:03d}" for i in range(1, len(spots) + 1)]
     spots["latitude"] = spots["latitude"].round(4)
@@ -101,6 +110,8 @@ def main(argv=None):
     parser.add_argument("--cell-size", type=float, default=0.005, help="Grid size in degrees (default 0.005, about 500 m)")
     parser.add_argument("--min-years", type=int, default=3, help="Static in at least this many different years")
     parser.add_argument("--min-detections", type=int, default=10, help="At least this many static detections")
+    parser.add_argument("--max-vegetation-ratio", type=float, default=2.0,
+                        help="Leave out spots with more than this many real fires per static detection (default 2)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -112,7 +123,7 @@ def main(argv=None):
 
     df = backfill.read_all(files, backfill.live.load_victoria_boundary())
     years = sorted(pd.to_datetime(df["acq_date"]).dt.year.unique())
-    spots = find_spots(df, args.cell_size, args.min_years, args.min_detections)
+    spots = find_spots(df, args.cell_size, args.min_years, args.min_detections, args.max_vegetation_ratio)
     spots.to_csv(args.out, index=False)
 
     static_total = int((df["type"] == STATIC_TYPE).sum())
